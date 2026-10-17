@@ -1,0 +1,20 @@
+A-Team FC Market - cosa c'e' in questa cartella
+==================================================
+
+Server\       -> da copiare sulla macchina con IP pubblico (Windows 64 bit).
+                 Contiene ATeamFCMarketServer.exe, Caddy (da scaricare a parte), script di
+                 avvio e apertura porte. Istruzioni complete in Server\LEGGIMI.txt.
+
+APK\          -> ATeamFCMarket.apk da installare sul telefono Android (8 o superiore).
+                 Nell'app inserisci l'indirizzo https://<tuo-nome>.duckdns.org e il token
+                 del server, poi "Salva e collega".
+
+Userscript\   -> a-team-fc-market.user.js da incollare in Tampermonkey (Chrome/Edge)
+                 sul PC dove usi la Web App EA. Nel pannello: pulsante "Server..." con lo
+                 stesso indirizzo e token.
+
+Il token NON e' in questa cartella: viene generato sul server al primo avvio
+(finestra del server o file data\config.json accanto all'exe).
+
+Avvertenza: l'automazione della Web App e' contraria ai termini EA e puo' portare
+a blocchi del mercato o al ban dell'account.

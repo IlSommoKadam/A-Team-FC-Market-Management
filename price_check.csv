@@ -1,0 +1,7 @@
+timestamp_utc,ea_id,futbin_id,name,status,futbin,futgg,easysbc,futbin_pc,zero_sources,dropped,consensus,spread_pct
+2026-10-15T22:08:18Z,237067,21488,Pele Icon,ok,6950000,6950000,6950000,11999000,,,6950000,0.0
+2026-10-15T22:08:18Z,243014,760,Bryan Mbeumo,ok,3200,3300,3200,2400,,futgg,3200,0.0
+2026-10-15T22:08:18Z,230899,778,Ademola Lookman,ok,800,850,800,750,,futgg,800,0.0
+2026-10-15T22:08:18Z,50563395,22994,Kylian Mbappé Destined for Glory,ok,7350000,7350000,7350000,15000000,,,7350000,0.0
+2026-10-15T22:08:18Z,50563395,22995,Kylian Mbappé Destined for Glory,parziale,,7350000,7350000,,futbin,,7350000,0.0
+2026-10-15T22:08:18Z,50573109,23354,Ferran Torres García Ligue 1 POTM,non_scambiabile,,,,,easysbc,,,

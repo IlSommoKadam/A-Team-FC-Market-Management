@@ -1,0 +1,4 @@
+# Un giocatore per riga: URL Futbin completo oppure "id slug"
+https://www.futbin.com/27/player/21488/pele
+21489 maradona
+21496/garrincha

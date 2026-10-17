@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 512 512">
+  <!-- Foto profilo del bot Telegram: icona con scritte del FreshPack (icon-full.svg) a tutto campo,
+       ridotta per stare nel ritaglio circolare di Telegram -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102C48"/><stop offset="1" stop-color="#0A0F1A"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".5" stop-color="#C0CBD8"/><stop offset="1" stop-color="#718DAA"/></linearGradient>
+    <linearGradient id="b"><stop stop-color="#00E5FF"/><stop offset="1" stop-color="#006AFF"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(256 262) scale(.86) translate(-256 -256)">
+    <path d="M32 105 105 32H407L480 105V407L407 480H105L32 407Z" fill="none" stroke="url(#b)" stroke-width="6"/>
+    <path d="M105 325 256 78 407 325H344L256 172 168 325Z" fill="url(#s)" stroke="#FFFFFF" stroke-width="3"/>
+    <path d="M211 152 256 78 301 152 256 139Z" fill="url(#b)"/>
+    <path d="M205 74 224 57 240 72 256 55 272 72 288 57 307 74 298 94H214Z" fill="url(#s)"/>
+    <text x="256" y="385" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="53" font-weight="900" fill="#FFFFFF">A-TEAM</text>
+    <text x="256" y="426" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="800" letter-spacing="4" fill="#00E5FF">FC MARKET</text>
+  </g>
+</svg>

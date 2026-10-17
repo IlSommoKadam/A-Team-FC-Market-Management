@@ -1,0 +1,27 @@
+# Caddy: HTTPS automatico (Let's Encrypt) davanti al server A-Team FC Market.
+# Dominio, porta e token DuckDNS arrivano da avvia_server.bat
+# (variabili ATEAM_DOMAIN, ATEAM_PORT = porta interna del PC, DUCKDNS_TOKEN).
+# Il certificato si ottiene via DNS DuckDNS: non servono le porte 80/443,
+# basta che il router inoltri la porta esterna (es. 8443) a ATEAM_PORT. Richiede caddy.exe con il modulo caddy-dns/duckdns.
+{
+	auto_https disable_redirects
+
+	# log a video e in caddy.log nella stessa cartella
+	log default {
+		output stderr
+	}
+	log file {
+		output file caddy.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format console
+	}
+}
+
+{$ATEAM_DOMAIN}:{$ATEAM_PORT} {
+	tls {
+		dns duckdns {$DUCKDNS_TOKEN}
+	}
+	reverse_proxy 127.0.0.1:8765
+}

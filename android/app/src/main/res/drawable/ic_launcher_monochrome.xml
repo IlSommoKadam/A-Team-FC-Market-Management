@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icona tematica (Android 13+): solo forma, il colore lo decide il sistema -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="256" android:pivotY="256">
+        <group android:translateX="68.5" android:translateY="82" android:scaleX="1.25" android:scaleY="1.25">
+            <path android:fillColor="#FFFFFFFF" android:pathData="M25,255L150,20L275,255H218L150,128L82,255ZM100,12L118,0L134,13L150,0L166,13L182,0L200,12L191,34H109Z" />
+            <path android:strokeColor="#FFFFFFFF" android:strokeWidth="9" android:pathData="M150,215A30,30 0,1 1,149.99 215Z" />
+        </group>
+    </group>
+</vector>

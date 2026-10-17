@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Schede popup (tutti gli AlertDialog): esagoni del FreshPack (drawable-nodpi/bg_hex.jpg) + bordo ciano -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <bitmap android:src="@drawable/bg_hex" android:gravity="fill" android:filter="true" />
+    </item>
+    <item>
+        <shape>
+            <stroke android:width="1.5dp" android:color="#B300E5FF" />
+            <corners android:radius="4dp" />
+        </shape>
+    </item>
+</layer-list>

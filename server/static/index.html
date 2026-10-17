@@ -1,0 +1,1478 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A-Team FC Market</title>
+<link rel="icon" href="icon.png" type="image/png">
+<meta name="theme-color" content="#102C48">
+<style>
+/* Design FreshPack: stadio come sfondo app, hex come scheda popup, icone funzionali neon. */
+:root{color-scheme:dark;
+  --bg:#0A0F1A;--card:rgba(13,30,50,.80);--card2:rgba(255,255,255,.035);--fg:#eef4fb;--mut:#8fa3bb;--line:rgba(160,190,230,.13);
+  --acc:#006AFF;--acc2:#00E5FF;--accfg:#fff;--pitch:#16a34a;--chart:#00E5FF;--silver:#C0CBD8;
+  --ok:#34d399;--bad:#f87171;--warn:#fbbf24;--chip:rgba(255,255,255,.065);--inp:rgba(0,0,0,.28);
+  --shadow:0 10px 30px rgba(0,0,0,.35);--veil:linear-gradient(rgba(10,15,26,.52),rgba(10,15,26,.62));
+  --display:Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+@media (prefers-color-scheme:light){:root{color-scheme:light;
+  --bg:#eef3f9;--card:rgba(255,255,255,.90);--card2:#f4f7fb;--fg:#0a1626;--mut:#5a6b80;--line:#d6e0ec;
+  --acc:#006AFF;--acc2:#00A6FF;--pitch:#15803d;--chart:#006AFF;
+  --ok:#15803d;--bad:#b91c1c;--warn:#b45309;--chip:#e3ebf5;--inp:#fff;
+  --shadow:0 6px 20px rgba(10,30,60,.08);--veil:linear-gradient(rgba(238,243,249,.88),rgba(238,243,249,.92))}}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;color:var(--fg);
+  font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,Roboto,sans-serif;
+  background:var(--veil),url(bg-app.png) center/cover fixed,url(bg.svg) center/cover fixed,var(--bg)}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 18px;color:#eef4fb;
+  background:linear-gradient(90deg,rgba(16,44,72,.95),rgba(10,15,26,.95));border-bottom:1px solid rgba(0,229,255,.35);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+header .brand{display:flex;align-items:center;gap:10px;margin-right:10px}
+header .brand img{width:40px;height:40px;border-radius:11px;box-shadow:0 0 0 1px rgba(0,229,255,.45),0 2px 12px rgba(0,106,255,.45)}
+header .brand .titles{display:flex;flex-direction:column;gap:2px}
+header h1{font:700 19px/1 var(--display);letter-spacing:.04em;text-transform:uppercase;margin:0}
+header h1{color:#00E5FF}header h1 em{font-style:normal;color:#fff}
+header .brand .ver{font-size:12px;color:#8fa3bb;letter-spacing:.02em}
+header .chip{background:rgba(255,255,255,.08);color:#eef4fb}
+header .chip b{color:#00E5FF}
+.chip{background:var(--chip);border-radius:99px;padding:4px 11px;font-size:12.5px;white-space:nowrap}
+.chip b{font-family:var(--display);font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#f87171;box-shadow:0 0 0 3px rgba(248,113,113,.18)}
+.dot.on{background:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.2),0 0 8px #34d399}
+/* Intestazione + barra schede in alto, sempre visibili (schede come sull'APK) */
+.top{position:sticky;top:0;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.tabs{display:flex;height:48px;
+  background:linear-gradient(90deg,rgba(16,44,72,.97),rgba(10,15,26,.97));
+  border-bottom:2px solid rgba(0,229,255,.55);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tabs button{flex:1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;
+  background:transparent;border:0;border-radius:0;color:#8fa3bb;padding:6px 8px;font:13px/1.2 var(--display);
+  letter-spacing:.03em;text-align:center;cursor:pointer;white-space:nowrap;transition:color .12s,background .12s,filter .12s}
+.tabs button img{width:24px;height:24px;display:block;opacity:.72;filter:grayscale(.25);transition:opacity .12s,filter .12s}
+.tabs button:hover{filter:none;color:#c0cbd8;background:rgba(255,255,255,.04)}
+.tabs button:hover img{opacity:.9;filter:none}
+.tabs button.on{color:#00E5FF;font-weight:700;box-shadow:inset 0 -3px 0 #00E5FF;background:rgba(0,229,255,.08)}
+.tabs button.on img{opacity:1;filter:none;box-shadow:0 0 10px rgba(0,229,255,.35)}
+@media (max-width:700px){.top{display:contents}.tabs{position:sticky;top:0;z-index:20;height:56px}.tabs button{flex-direction:column;gap:2px;font-size:11px;padding:4px 2px}}
+main{flex:1;padding:18px;max-width:1500px;width:100%;margin:auto;box-sizing:border-box}
+main .page{display:none}
+main .page.on{display:block}
+main .page.cols{display:none;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+main .page.cols.on{display:grid}
+@media (max-width:1000px){main{padding:12px}main .page.cols.on{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:16px;
+  box-shadow:var(--shadow);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+h2{font:700 15px/1.2 var(--display);letter-spacing:.05em;text-transform:uppercase;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+h2::before{content:"";flex:none;width:4px;height:16px;border-radius:2px;background:linear-gradient(var(--acc2),var(--acc))}
+h2 .sp{flex:1}
+h2 input,h2 select{font:14px/1.45 system-ui,sans-serif;letter-spacing:0;text-transform:none}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:7px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font:600 11.5px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+td.num{font-family:var(--display)}
+tbody tr{cursor:pointer;transition:background .12s}
+tbody tr:hover{background:var(--card2)}
+tr.sel{background:var(--chip);box-shadow:inset 3px 0 0 var(--acc)}
+.up{color:var(--ok)}.down{color:var(--bad)}.mut{color:var(--mut)}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer;transition:filter .12s,transform .06s}
+button:hover{filter:brightness(1.15)}button:active{transform:translateY(1px)}button:disabled{opacity:.5;cursor:default}
+button.pri{background:linear-gradient(var(--acc2),var(--acc));border-color:var(--acc);color:var(--accfg);font-weight:600}
+button.ok{background:var(--pitch);border-color:var(--pitch);color:#fff;font-weight:600}
+button.bad{background:transparent;color:var(--bad);border-color:transparent;padding:3px 8px}
+button.bad:hover{border-color:var(--bad)}
+input,select{background:var(--inp);border:1px solid var(--line);border-radius:8px;padding:5px 9px;outline:none}
+input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,229,255,.25)}
+input[type=number]{width:110px}
+input[type=checkbox]{accent-color:var(--pitch)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.grid label input,.grid label select{color:var(--fg);width:100%}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:10px}
+.stat{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font:700 18px/1.2 var(--display);font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+#chart{width:100%;height:260px;display:block}
+.prop{border:1px solid var(--line);border-left:3px solid var(--pitch);border-radius:10px;padding:9px 11px;margin-bottom:8px;background:var(--card2)}
+.prop .t{font-weight:600}
+.st{font-size:11px;padding:1px 8px;white-space:nowrap;border-radius:99px;background:var(--chip);text-transform:uppercase;letter-spacing:.04em}
+.st.pending{background:#fde68a;color:#78350f}.st.done{background:#bbf7d0;color:#14532d}.st.failed,.st.expired,.st.rejected{opacity:.75}
+.log{max-height:300px;overflow:auto;font-size:12.5px}
+.log div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.log .alert{color:var(--warn)}
+#results{margin-top:6px}
+#results div,.ac div{padding:5px 8px;cursor:pointer;border-radius:8px}
+#results div:hover,.ac div:hover{background:var(--chip)}
+.ac{margin-top:4px;max-height:180px;overflow:auto}
+.ac:empty{display:none}
+#searchForm .ac.wide{grid-column:1/-1}
+#updChip,#usChip{background:#00E5FF;color:#04121f;cursor:pointer;font-weight:600}
+code{background:var(--chip);padding:1px 6px;border-radius:5px;user-select:all}
+.scroll{overflow-x:auto}
+/* scheda giocatore: carta + caratteristiche + playstyle */
+.pcard{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.wlname{display:flex;align-items:center;gap:10px}.thumb{width:44px;height:60px;object-fit:contain;flex:none;cursor:zoom-in;filter:drop-shadow(0 2px 5px rgba(0,0,0,.4))}
+.pcard>img{width:180px;flex:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+.pcard .body{flex:1;min-width:260px}
+.pcard .info{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.attrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:8px}
+.attrs .g{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.attrs .g h4{margin:0 0 4px;font:700 13px/1.3 var(--display);letter-spacing:.05em;display:flex;gap:6px}
+.attrs .g h4 span{color:var(--mut);font-weight:400;letter-spacing:0}
+.attrs .g div{display:flex;justify-content:space-between;font-size:12.5px;line-height:1.55}
+.attrs b{font-family:var(--display);font-variant-numeric:tabular-nums}
+.v4{color:#34d399}.v3{color:#a3e635}.v2{color:#fbbf24}.v1{color:#f87171}
+@media (prefers-color-scheme:light){.v4{color:#15803d}.v3{color:#4d7c0f}.v2{color:#b45309}.v1{color:#b91c1c}}
+.ps{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;margin:0 0 12px;font-size:12.5px;line-height:1.7;color:#d8e0ea}
+.ps span{display:inline-flex;align-items:center;gap:4px}
+.ps span.plus{color:#e8d090;font-weight:600}
+.ps .sep{color:var(--mut);padding:0 6px;user-select:none}
+@media (prefers-color-scheme:light){
+  .ps{color:#3a4558}
+  .ps span.plus{color:#8a6a10}
+}
+dialog#cardDlg,dialog#searchDlg{max-width:min(900px,calc(100vw - 24px));width:100%;border:1px solid var(--line);border-radius:16px;
+  background:var(--bg);color:var(--fg);padding:16px;box-shadow:var(--shadow)}
+/* scheda popup: sfondo esagonale FreshPack + bordo neon (ultima tile SFONDI APP) */
+dialog#cardDlg{
+  margin:var(--dlg-top,88px) auto 12px;max-height:calc(100dvh - var(--dlg-top,88px) - 16px);overflow:auto;
+  border:1px solid rgba(0,229,255,.45);border-radius:18px;padding:16px 18px;
+  background:linear-gradient(rgba(8,12,22,.78),rgba(8,12,22,.88)),url(bg-popup.png) center/cover,rgba(10,15,26,.95);
+  box-shadow:0 0 0 1px rgba(0,106,255,.25),0 0 28px rgba(0,229,255,.22),0 18px 48px rgba(0,0,0,.55);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+dialog#cardDlg h2{text-shadow:0 1px 8px rgba(0,0,0,.55)}
+dialog#cardDlg::backdrop,dialog#searchDlg::backdrop{background:rgba(0,0,0,.62)}
+/* sotto-schede (Occasioni: cerca / manuale) */
+.subtabs{display:flex;margin-bottom:16px;border-radius:12px 12px 0 0;overflow:hidden;
+  background:linear-gradient(90deg,rgba(16,44,72,.97),rgba(10,15,26,.97));border-bottom:2px solid rgba(0,229,255,.55);
+  box-shadow:var(--shadow)}
+.subtabs button{flex:1;background:transparent;border:0;border-radius:0;padding:12px 10px;
+  font:600 16px/1.2 var(--display);letter-spacing:.04em;text-transform:uppercase;color:#dbe6f3;
+  text-shadow:0 1px 3px rgba(0,0,0,.6);transition:color .12s,background .12s}
+.subtabs button:hover{color:#fff;background:rgba(255,255,255,.07);filter:none}
+.subtabs button.on{color:#00E5FF;font-weight:700;background:rgba(0,229,255,.14);box-shadow:inset 0 -4px 0 #00E5FF}
+@media (max-width:700px){.subtabs button{font-size:14px;padding:11px 4px}}
+/* ricerche specifiche */
+.srch{border:1px solid var(--line);border-left:3px solid var(--acc2);border-radius:10px;padding:9px 11px;margin-bottom:8px;background:var(--card2)}
+.srch .t{font-weight:600}
+.srch .flt{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.srch .flt span{font-size:11.5px;background:var(--chip);border-radius:99px;padding:1px 8px}
+.srch table{margin-top:6px}
+.pick{border:1px solid var(--line);border-radius:8px;background:var(--inp);display:flex;flex-direction:column;min-width:0}
+.pick input[type=search]{border:0;border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;width:100%}
+.pick .opts{max-height:150px;overflow:auto;padding:4px 6px;display:flex;flex-wrap:wrap;gap:3px 10px;align-content:flex-start}
+.pick .opts.col{flex-direction:column;flex-wrap:nowrap}
+.grid .pick input[type=checkbox]{width:auto;flex:none;margin:0}
+.pick [data-txt][hidden],.pick .grp[hidden]{display:none!important}
+.pick .psrow{display:flex;align-items:center;gap:4px;font-size:12.5px;white-space:nowrap}
+.pick .psrow .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pick .psrow label{gap:0!important;padding:1px 4px;border-radius:6px;cursor:pointer;opacity:.35}
+.pick .psrow label:has(input:checked){opacity:1;background:var(--line)}
+.pick .psrow input{position:absolute;opacity:0;pointer-events:none}
+.pick label{display:flex!important;flex-direction:row!important;gap:5px!important;align-items:center;color:var(--fg)!important;font-size:12.5px!important;white-space:nowrap}
+.pick .grp{width:100%;font:600 11px/1.6 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.psi{width:20px;height:20px;flex:none;object-fit:contain;vertical-align:middle}
+.ps .psi{width:20px;height:20px;margin:0}
+.srch .flt .psi{width:15px;height:15px;margin:-2px 2px 0 0}
+.pick .cnt{font-size:11px;color:var(--mut);padding:2px 8px;border-top:1px solid var(--line)}
+#searchForm h3{font:700 12.5px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--acc2);margin:14px 0 8px}
+#searchForm .grid{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+#searchForm .wide{grid-column:1/-1}
+button.mini{padding:1px 7px;font-size:12px}
+/* risultati ricerca già in watchlist: spunta discreta accanto al nome */
+.seen{display:inline-grid;place-items:center;width:17px;height:17px;margin-right:5px;border-radius:50%;
+  font-size:11px;font-weight:700;vertical-align:1px;color:var(--acc2);background:color-mix(in srgb,var(--acc2) 16%,transparent);
+  border:1px solid color-mix(in srgb,var(--acc2) 45%,transparent)}
+tr.followed>td:first-child{box-shadow:inset 3px 0 color-mix(in srgb,var(--acc2) 55%,transparent)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--chip);border-radius:9px}
+</style>
+</head>
+<body>
+<div class="top">
+<header>
+  <div class="brand"><img src="icon.png" alt="A-Team FC Market"><div class="titles"><h1><em>A-Team</em> FC Market</h1><div class="ver" id="appVer">Autore: Kadam</div></div></div>
+  <span class="chip"><span id="dScript" class="dot"></span>Web App <span id="tScript"></span></span>
+  <span class="chip"><span id="dMobile" class="dot"></span>APK</span>
+  <span class="chip">Crediti: <b id="coins">–</b></span>
+  <span class="chip" title="Crediti meno riserva e acquisti in corso">Budget: <b id="budget">–</b></span>
+  <span class="chip">Ricerche/ora: <b id="sph">–</b></span>
+  <span class="chip">Spesi oggi: <b id="spent">–</b></span>
+  <span style="flex:1"></span>
+  <span class="chip" id="usChip" hidden title="Apre lo userscript: Tampermonkey propone l'aggiornamento"></span>
+  <span class="chip" id="updChip" hidden></span>
+</header>
+<nav class="tabs" id="tabs" role="tablist">
+  <button type="button" data-tab="stato" class="on" role="tab" aria-selected="true"><img src="ui/tab-stato.png" alt="" width="28" height="28">Stato</button>
+  <button type="button" data-tab="proposte" role="tab" aria-selected="false"><img src="ui/tab-proposte.png" alt="" width="28" height="28"><span id="tabPropLbl">Proposte</span></button>
+  <button type="button" data-tab="occasioni" role="tab" aria-selected="false"><img src="ui/tab-occasioni.png" alt="" width="28" height="28">Occasioni</button>
+  <button type="button" data-tab="storico" role="tab" aria-selected="false"><img src="ui/tab-storico.png" alt="" width="28" height="28">Storico</button>
+  <button type="button" data-tab="impostazioni" role="tab" aria-selected="false"><img src="ui/tab-impostazioni.png" alt="" width="28" height="28">Impostazioni</button>
+</nav>
+</div>
+
+<main>
+  <!-- Stato: controlli + watchlist + dettaglio + riepilogo (come APK) -->
+  <div class="page cols on" data-page="stato">
+    <div>
+      <section>
+        <h2>Watchlist <span class="sp"></span>
+          <input id="search" placeholder="Cerca giocatore o ID…" autocomplete="off" style="width:230px">
+        </h2>
+        <div id="results"></div>
+        <div class="scroll"><table>
+          <thead><tr><th><input type="checkbox" id="wlAll" title="Seleziona tutti"></th><th>Giocatore</th><th class="num">OVR</th><th class="num">Prezzo</th><th class="num">24h</th>
+            <th class="num">Inserz.</th><th class="num">Possedute</th><th>Regola</th><th>Aggiornato</th><th></th></tr></thead>
+          <tbody id="wl"></tbody>
+        </table></div>
+        <div class="row" id="wlBulk" style="margin-top:8px" hidden>
+          <b id="wlBulkN"></b>
+          <button data-bulk="simulate:1" title="Fa tutti i controlli e notifica quando comprerebbe e venderebbe, senza comprare">🧪 Simulazione sì</button>
+          <button data-bulk="simulate:0">Simulazione no</button>
+          <button data-bulk="enabled:1">Regola attiva</button>
+          <button data-bulk="enabled:0">Regola off</button>
+          <button data-bulk="clear">Deseleziona</button>
+        </div>
+      </section>
+
+      <section id="detail" hidden>
+        <h2><span id="dName"></span><span class="sp"></span>
+          <select id="period">
+            <option value="3600">1 ora</option><option value="21600">6 ore</option>
+            <option value="86400" selected>24 ore</option><option value="259200">3 giorni</option>
+            <option value="604800">7 giorni</option><option value="2592000">30 giorni</option>
+            <option value="custom">Personalizzato…</option>
+          </select>
+          <span id="customRange" hidden><input type="datetime-local" id="from"> → <input type="datetime-local" id="to"></span>
+        </h2>
+        <div id="cardBox" style="margin-bottom:14px"></div>
+        <svg id="chart"></svg>
+        <div class="stats" id="stats"></div>
+
+        <h2 style="margin-top:18px">Regola di trading</h2>
+        <div class="grid" id="ruleForm">
+          <label>Attiva<select name="enabled"><option value="0">No</option><option value="1">Sì</option></select></label>
+          <label>Prezzo max acquisto (BIN)<input type="number" name="max_buy" step="50" min="0"></label>
+          <label>Prezzo vendita (0 = automatico)<input type="number" name="sell_price" step="50" min="0"></label>
+          <label>Profitto minimo netto<input type="number" name="min_profit" step="50" min="0"></label>
+          <label>Max carte possedute<input type="number" name="max_holding" min="0"></label>
+          <label>Durata inserzione<select name="list_duration">
+            <option value="3600">1 ora</option><option value="10800">3 ore</option><option value="21600">6 ore</option>
+            <option value="43200">12 ore</option><option value="86400">1 giorno</option><option value="259200">3 giorni</option></select></label>
+          <label>Auto compra<select name="auto_buy"><option value="-1">Come impostazione globale</option>
+            <option value="1">Sì, senza conferma</option><option value="0">No, chiedi sempre</option></select></label>
+          <label>Auto vendi<select name="auto_sell"><option value="-1">Come impostazione globale</option>
+            <option value="1">Sì, senza conferma</option><option value="0">No, chiedi sempre</option></select></label>
+          <label title="Con un orario l'auto compra/vende da solo solo ±1h dall'ora consigliata; fuori orario arriva la proposta da approvare">Orario auto<select name="auto_timing">
+            <option value="-1">Come impostazione globale</option><option value="0">Nessuno: a qualsiasi ora</option>
+            <option value="1">Futbin (fascia mercato)</option><option value="2">Carta (sue vendite)</option>
+            <option value="3">Futbin o carta</option></select></label>
+          <label title="Stessi controlli della regola, ma invece di comprare notifica quando comprerebbe e quando venderebbe">Simulazione<select name="simulate">
+            <option value="0">No</option><option value="1">Sì, solo notifiche (nessun acquisto)</option></select></label>
+          <label title="Compra solo nella finestra di acquisto del ciclo (di norma mer 22–gio 8) e vende in quella di vendita (sab 10–12). Max acquisto e vendita li fissa il ciclo dal mercato e dal rialzo storico; niente calo atteso né stop per rialzo">Ciclo settimanale<select name="cycle">
+            <option value="0">No</option><option value="1">Sì, compra mer–gio e vende sab</option></select></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="pri" id="saveRule">Salva regola</button>
+          <button class="bad" id="removePlayer" title="Toglie dalla watchlist; lo storico prezzi resta">Rimuovi dalla watchlist</button>
+          <span class="mut" id="ruleHint"></span>
+        </div>
+        <div class="mut" id="timingBox" style="margin-top:8px"></div>
+        <div class="mut" id="targetBox" style="margin-top:8px"></div>
+      </section>
+    </div>
+    <div>
+      <section>
+        <h2>Stato</h2>
+        <div class="row" style="margin-bottom:8px">
+          <label class="chip" title="Compra senza chiedere conferma (per tutti i giocatori che seguono l'impostazione globale)"><input type="checkbox" id="autoBuy"> Auto compra</label>
+          <label class="chip" title="Mette in vendita senza chiedere conferma (per tutti i giocatori che seguono l'impostazione globale)"><input type="checkbox" id="autoSell"> Auto vendi</label>
+          <label class="chip"><input type="checkbox" id="monitor"> Monitoraggio attivo</label>
+          <label class="chip" title="Carta comprata e non ancora in vendita: se la media dei siti scende sotto il prezzo d'acquisto di questa percentuale si vende comunque, al prezzo reale. La percentuale si cambia in Impostazioni."><input type="checkbox" id="stopLoss"> Stop loss <b id="stopLossVal"></b></label>
+        </div>
+        <div class="row" style="margin-bottom:4px">
+          <label class="chip" title="Ora consigliata dal Market timing Futbin per fascia di prezzo e categoria"><input type="checkbox" id="timingHub"> Orario auto: Futbin</label>
+          <label class="chip" title="Ora consigliata dalle vendite della carta (servono almeno 20 vendite)"><input type="checkbox" id="timingPersonal"> Orario auto: carta</label>
+        </div>
+        <div class="mut"><small>Con un orario attivo l'auto compra/vende da solo solo ±1h dall'ora consigliata (Futbin e carta in OR);
+          fuori orario arriva la proposta da approvare. Senza orario l'auto agisce a qualsiasi ora. Ogni giocatore può avere il suo orario nella regola.</small></div>
+        <div id="pendingHint" class="mut" style="margin-top:6px;cursor:pointer;color:var(--acc2)" hidden></div>
+      </section>
+      <section>
+        <h2>Riepilogo</h2>
+        <div class="stats" id="summary"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Proposte -->
+  <div class="page" data-page="proposte">
+    <section>
+      <h2>In attesa di approvazione</h2>
+      <div id="props"></div>
+    </section>
+  </div>
+
+  <!-- Occasioni + ricerche specifiche -->
+  <div class="page" data-page="occasioni">
+    <nav class="subtabs" id="dealTabs" role="tablist">
+      <button type="button" data-sub="cerca" class="on" role="tab" aria-selected="true">💎 Cerca occasioni</button>
+      <button type="button" data-sub="manuale" role="tab" aria-selected="false">🔎 Ricerca manuale</button>
+      <button type="button" data-sub="ciclo" role="tab" aria-selected="false">📅 Ciclo settimanale</button>
+    </nav>
+    <section data-subpage="cerca">
+      <h2>Occasioni (Futbin)<span class="sp"></span>
+        <button class="pri" id="scanStart">Cerca</button><button id="scanCancel" hidden>Annulla</button></h2>
+      <div class="mut" id="scanInfo"></div>
+      <div class="row" style="margin:6px 0" id="scanMoreRow" hidden><button id="scanMore"></button></div>
+      <div class="scroll"><table>
+        <thead><tr><th class="num" title="Posizione in classifica (guadagno probabile)">#</th><th>Carta</th><th class="num">Compra ≤</th><th class="num">Vendi</th><th class="num">Profitto</th>
+          <th class="num" title="Vendite all'ora e scambi nell'ultima settimana">Vend./h</th><th class="num">7g</th><th>Quando</th><th></th></tr></thead>
+        <tbody id="scanRes"></tbody>
+      </table></div>
+    </section>
+    <section data-subpage="manuale" hidden>
+      <h2>Ricerche specifiche<span class="sp"></span>
+        <button id="srchAll" title="Mette in coda tutte le ricerche salvate">Avvia tutte</button><button class="pri" id="srchNew">＋ Nuova</button></h2>
+      <div class="mut" style="margin-bottom:8px"><small>Partono sempre dalle carte più scambiate di Futbin, filtrate per ruolo, campionato,
+        versione, overall, PlayStyle, ruoli EA, skill e statistiche. Girano una alla volta (decine di richieste a Futbin ciascuna).</small></div>
+      <div id="srchList"></div>
+    </section>
+    <section data-subpage="ciclo" hidden>
+      <h2>Ciclo settimanale<span class="sp"></span><button id="cycRefresh" title="Ricalcola dallo storico">Ricalcola</button></h2>
+      <div class="mut" id="cycInfo"></div>
+      <div class="mut" style="margin:6px 0 10px"><small>Le carte Heroes e TOTW sul mercato da almeno una settimana toccano il minimo tra mercoledì notte
+        e giovedì mattina e risalgono verso la Weekend League (massimo il sabato a metà giornata). Le promo appena uscite invece scendono e basta.
+        Misurato su una sola settimana (ottobre 2026): lo storico qui sotto serve a confermarlo settimana dopo settimana prima di puntarci molto.
+        Le regole col ciclo comprano solo nella finestra di acquisto e vendono nella finestra di vendita; stop loss e limiti di spesa valgono sempre.</small></div>
+      <h3>Validazione per gruppo</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Gruppo</th><th class="num">Settimane</th><th class="num" title="Coppie acquisto/vendita (carta × settimana)">Campioni</th>
+          <th class="num" title="Mediana di vendita (sab) × 0,95 ÷ acquisto (mer–gio) − 1">Resa netta mediana</th><th class="num">Media</th>
+          <th class="num">In utile</th><th class="num" title="Rialzo prima della tassa, usato per il prezzo di vendita">Rialzo lordo</th></tr></thead>
+        <tbody id="cycGroups"></tbody>
+      </table></div>
+      <h3 style="margin-top:14px">Carte nello storico<span class="sp"></span>
+        <label class="chip" style="font-weight:400"><input type="checkbox" id="cycOnly" checked> Solo Heroes/TOTW stabili</label></h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Carta</th><th>Gruppo</th><th class="num">Prezzo</th><th class="num" title="Variazione negli ultimi 7 giorni">7g</th>
+          <th class="num" title="Giorni di storico (Futbin ne dà 7 alla prima lettura)">Storico</th><th class="num">Settimane</th>
+          <th class="num">Resa mediana</th><th title="Resa netta delle ultime settimane">Ultime settimane</th><th></th></tr></thead>
+        <tbody id="cycCards"></tbody>
+      </table></div>
+      <h3 style="margin-top:14px">Registro occasioni</h3>
+      <div class="mut" id="oppInfo"></div>
+      <div class="row" style="margin-top:8px">
+        <label>Periodo <select id="oppDays"><option value="7">7 giorni</option><option value="30" selected>30 giorni</option>
+          <option value="90">90 giorni</option><option value="3650">tutto</option></select></label>
+        <label>Tipo <select id="oppKind"><option value="">tutti</option></select></label>
+        <button id="oppCsv">Scarica registro (CSV)</button>
+        <button id="histCsv" title="Prezzi orari Futbin di tutte le carte seguite">Scarica storico prezzi (CSV)</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Storico: ultime operazioni (come APK) + registro server -->
+  <div class="page" data-page="storico">
+    <section>
+      <h2>Saldo vendite<span class="sp"></span><select id="pnlPeriod" title="Periodo delle vendite concluse">
+        <option value="week">Ultima settimana</option><option value="month">Questo mese</option>
+        <option value="d30">Ultimi 30 giorni</option><option value="all">Tutto</option></select></h2>
+      <div class="stats" id="pnl"></div>
+      <div class="mut" id="pnlNote" style="margin-top:6px"><small></small></div>
+    </section>
+    <section>
+      <h2>Ultime operazioni</h2>
+      <div id="recent"></div>
+    </section>
+    <section>
+      <h2>Simulazione<span class="sp"></span><button id="simClear" title="Cancella lo storico delle operazioni simulate">Azzera</button></h2>
+      <div class="mut" id="simSummary" style="margin-bottom:6px"></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Giocatore</th><th class="num">Comprato</th><th class="num">In vendita a</th><th>Stato</th>
+          <th class="num">Profitto netto</th><th>Quando</th></tr></thead>
+        <tbody id="simRes"></tbody>
+      </table></div>
+    </section>
+    <section>
+      <h2>Registro</h2>
+      <div class="log" id="log" style="max-height:none"></div>
+    </section>
+  </div>
+
+  <!-- Impostazioni: trading, collegamento, telegram, aggiornamenti -->
+  <div class="page" data-page="impostazioni">
+    <section>
+      <h2>Parametri di trading</h2>
+      <div class="grid" id="settingsForm">
+        <label>Pausa tra ricerche (s)<input type="number" name="search_delay_sec" min="3"></label>
+        <label>Max ricerche / ora<input type="number" name="max_searches_per_hour" min="10"></label>
+        <label title="Solo i giocatori in fase acquisto (regola attiva o simulazione) e le carte possedute: gli altri della watchlist non fanno richieste">Prezzo giocatori in acquisto ogni (min)<input type="number" name="price_check_every_min" min="1"></label>
+        <label title="Ricerca candidati su Futbin in automatico; la prima parte poco dopo l'avvio del server">Ricerca candidati ogni (ore, 0 = a mano)<input type="number" name="scan_auto_every_h" min="0" max="72"></label>
+        <label title="Carte classificate dalla ricerca candidati: si mostra la short list dei primi 10">Ricerca candidati: carte da analizzare<input type="number" name="scan_top" min="1" max="100"></label>
+        <label title="Sì: il server prende il prezzo da Futbin, fut.gg ed EasySBC; la Web App cerca solo quando i siti segnalano un acquisto o una vendita">Prezzi watchlist da<select name="site_prices"><option value="true">Siti (Futbin, fut.gg, EasySBC)</option><option value="false">Web App</option></select></label>
+        <label title="Se i siti tenuti differiscono più di così il prezzo resta segnato come incerto (⚠)">Siti: differenza max (%)<input type="number" name="site_spread_max_pct" min="1" max="100"></label>
+        <label title="Carta comprata e non ancora in vendita: se la media dei siti scende sotto il prezzo d'acquisto di questa percentuale si vende comunque, al prezzo reale della Web App (0 = spento)">Stop loss (%)<input type="number" name="stop_loss_pct" min="0" max="50" step="0.5"></label>
+        <label>Cerca occasioni<select name="snipe_scan_enabled"><option value="true">Sì</option><option value="false">No</option></select></label>
+        <label>Validità proposta acquisto (s)<input type="number" name="proposal_ttl_sec" min="10"></label>
+        <label>Validità proposta vendita (s)<input type="number" name="sell_proposal_ttl_sec" min="60"></label>
+        <label title="Nessuna proposta e nessuna carta della ricerca sopra questa cifra (0 = solo il max totale)">Max singolo acquisto<input type="number" name="max_coins_per_buy" step="1000" min="0"></label>
+        <label title="Sì: il max singolo acquisto è uguale al max totale (crediti − riserva − in corso) e la cifra fissa non conta">Max singolo = max totale<select name="max_buy_linked"><option value="false">No, usa la cifra</option><option value="true">Sì, collegato</option></select></label>
+        <label>Limite spesa giornaliero<input type="number" name="daily_spend_limit" step="1000"></label>
+        <label>Riserva crediti (%)<input type="number" name="reserve_pct" min="0" max="100"></label>
+        <label title="Calcolato: crediti della Web App meno la riserva meno gli acquisti in corso. Vale per proposte e ricerca">Max totale spendibile<input id="spendTotal" readonly tabindex="-1"></label>
+        <label title="Carte TOP: almeno questo profitto netto e il rendimento TOP">Profitto minimo TOP<input type="number" name="min_trade_profit" step="500" min="0"></label>
+        <label title="Rendimento netto (profitto dopo la tassa EA 5% ÷ acquisto) delle carte TOP. Prezzo minimo della ricerca = profitto minimo TOP ÷ TOP">Rendimento TOP (%)<input type="number" name="scan_roi_top_pct" min="0.5" max="100" step="0.5"></label>
+        <label title="Rendimento netto minimo, tassa EA inclusa: sotto questa soglia la carta è fuori parametri">Rendimento BASE (%)<input type="number" name="scan_roi_base_pct" min="0.5" max="100" step="0.5"></label>
+        <label title="Calcolato: profitto minimo TOP × BASE ÷ TOP. Sotto questo profitto la carta è fuori parametri">Profitto minimo BASE<input id="profitBase" readonly tabindex="-1"></label>
+        <label>Ricerca: percentile acquisto<input type="number" name="scan_buy_pct" min="1" max="50"></label>
+        <label>Ricerca: percentile vendita<input type="number" name="scan_sell_pct" min="50" max="99"></label>
+        <label>Ricerca: calo max 7 giorni (%)<input type="number" name="scan_max_drop_7d" min="0" max="100"></label>
+        <label>Auto compra (globale)<select name="auto_buy"><option value="false">No, chiedi conferma</option><option value="true">Sì, senza conferma</option></select></label>
+        <label>Auto vendi (globale)<select name="auto_sell"><option value="false">No, chiedi conferma</option><option value="true">Sì, senza conferma</option></select></label>
+        <label title="I prezzi FUT di norma scendono: usato per vendita automatica, ricerca occasioni e target">Calo atteso prezzi (%/giorno)<input type="number" name="price_drift_pct_day" min="0" max="20"></label>
+        <label>Ore tra acquisto e vendita<input type="number" name="drift_hold_hours" min="1" max="168"></label>
+        <label title="Mer 12:00–ven 18:00 nessun calo (domanda prima della Weekend League), dom 18:00–mar 12:00 calo doppio">Calendario Weekend League<select name="wl_calendar"><option value="true">Sì</option><option value="false">No</option></select></label>
+        <label title="Se il mercato scende abbassa vendita e max acquisto mantenendo il profitto minimo; non li alza mai">Adegua target al mercato<select name="auto_retarget"><option value="true">Sì, solo al ribasso</option><option value="false">No, solo avviso</option></select></label>
+        <label title="Se il mercato sale di questa % da quando i target sono stati fissati, la fase acquisto si ferma e arriva un avviso: il max acquisto scatterebbe solo con un crollo improvviso. Si riattiva a mano. 0 = mai">Stop acquisto se il prezzo sale (%)<input type="number" name="rise_stop_pct" min="0" max="100"></label>
+        <label title="Ciclo settimanale: giorno di inizio della finestra di acquisto">Ciclo: acquisto dal giorno<select name="cycle_buy_day"><option value="0">lunedì</option><option value="1">martedì</option><option value="2">mercoledì</option><option value="3">giovedì</option><option value="4">venerdì</option><option value="5">sabato</option><option value="6">domenica</option></select></label>
+        <label>Ciclo: acquisto dalle ore<input type="number" name="cycle_buy_hour" min="0" max="23"></label>
+        <label>Ciclo: acquisto per ore<input type="number" name="cycle_buy_hours" min="1" max="72"></label>
+        <label title="Ciclo settimanale: giorno di inizio della finestra di vendita">Ciclo: vendita dal giorno<select name="cycle_sell_day"><option value="0">lunedì</option><option value="1">martedì</option><option value="2">mercoledì</option><option value="3">giovedì</option><option value="4">venerdì</option><option value="5">sabato</option><option value="6">domenica</option></select></label>
+        <label>Ciclo: vendita dalle ore<input type="number" name="cycle_sell_hour" min="0" max="23"></label>
+        <label title="Nell'ultima ora della finestra si vende al prezzo del momento, se in utile">Ciclo: vendita per ore<input type="number" name="cycle_sell_hours" min="1" max="72"></label>
+        <label title="Rialzo lordo atteso tra acquisto e vendita, usato finché lo storico della carta (2 settimane) o del gruppo (5 campioni) non basta">Ciclo: rialzo atteso senza storico (%)<input type="number" name="cycle_rise_pct" min="0.5" max="50" step="0.5"></label>
+        <label>Ciclo: profitto minimo netto<input type="number" name="cycle_min_profit" step="250" min="0"></label>
+        <label title="Prezzi orari Futbin delle carte trovate dalle ricerche e della watchlist, per validare il ciclo e studiare nuove strategie">Storico prezzi orario<select name="hist_enabled"><option value="true">Sì</option><option value="false">No</option></select></label>
+        <label title="Futbin dà gli ultimi 7 giorni: basta riscaricare ogni carta 1–2 volte al giorno">Storico: ogni carta ogni (ore)<input type="number" name="hist_every_h" min="1" max="72"></label>
+        <label title="Le carte viste più di recente da ricerche e watchlist">Storico: carte seguite al massimo<input type="number" name="hist_max_cards" min="0" max="500"></label>
+        <label>Registro occasioni: giorni conservati<input type="number" name="opplog_days" min="7" max="3650"></label>
+        <label title="Avviso o proposta per un giocatore già notificato: per queste ore niente nuova notifica (APK, Telegram), salvo prezzo migliore. Resta nel registro e tra le proposte. 0 = notifica sempre">Non ripetere notifiche stesso giocatore (ore)<input type="number" name="notify_repeat_hours" min="0" max="720"></label>
+      </div>
+      <div class="mut" style="margin-top:8px"><small>Auto compra/vendi: le proposte vengono eseguite subito, senza approvazione. Budget, riserva,
+        limite giornaliero e max crediti per acquisto valgono comunque. Ogni giocatore può seguire il globale o forzare sì/no nella sua regola.</small></div>
+      <div class="row" style="margin-top:10px"><button class="pri" id="saveSettings">Salva impostazioni</button></div>
+    </section>
+    <section>
+      <h2>Collegamento APK</h2>
+      <div id="conn" class="mut"></div>
+    </section>
+    <section>
+      <h2>Notifiche Telegram</h2>
+      <div id="tg" class="mut"></div>
+      <div class="row" style="margin-top:8px" id="tgForm">
+        <input id="tgToken" type="password" placeholder="Token del bot (da @BotFather)" autocomplete="off" style="flex:1;min-width:200px">
+        <button class="pri" id="tgSave">Salva token</button>
+      </div>
+    </section>
+    <section>
+      <h2>Aggiornamenti<span class="sp"></span><button id="updCheck">Controlla ora</button></h2>
+      <div id="upd" class="mut"></div>
+    </section>
+  </div>
+</main>
+
+
+<dialog id="searchDlg"><h2><span id="searchDlgT">Nuova ricerca</span><span class="sp"></span><button id="searchDlgX">Chiudi</button></h2>
+<div id="searchForm">
+  <div class="grid">
+    <label class="wide">Nome ricerca<input name="name" maxlength="60" placeholder="es. Attaccanti Serie A 85+"></label>
+    <label class="wide">Nome giocatore
+      <input name="player_name" id="srchPlayer" maxlength="60" placeholder="Digita per cercare…" autocomplete="off">
+    </label>
+    <div id="srchPlayerRes" class="ac wide"></div>
+    <div id="srchPlayerPrice" class="wide"></div>
+  </div>
+  <h3>Carta</h3>
+  <div class="grid">
+    <label>Prezzo minimo (vuoto = automatico)<input type="number" name="min_price" step="1000" min="0"></label>
+    <label>Prezzo massimo (vuoto = budget)<input type="number" name="max_price" step="1000" min="0"></label>
+    <label>Overall minimo<input type="number" name="rating_min" min="40" max="99"></label>
+    <label>Overall massimo<input type="number" name="rating_max" min="40" max="99"></label>
+    <label>Ruolo in campo<div class="pick"><div class="opts" data-pick="positions"></div><div class="cnt"></div></div></label>
+    <label>Considera il ruolo<select name="pos_type"><option value="">Principale o alternativo</option>
+      <option value="main">Solo principale</option><option value="alt">Solo alternativo</option></select></label>
+    <label>Versione carta<div class="pick"><input type="search" placeholder="Filtra…"><div class="opts col" data-pick="versions"></div><div class="cnt"></div></div></label>
+    <label>Campionato<div class="pick"><input type="search" placeholder="Filtra…"><div class="opts col" data-pick="leagues"></div><div class="cnt"></div></div></label>
+    <label>Nazione<div class="pick"><input type="search" placeholder="Filtra…"><div class="opts col" data-pick="nations"></div><div class="cnt"></div></div></label>
+    <label>Piede preferito<select name="foot"><option value="">Qualsiasi</option><option value="Left">Sinistro</option><option value="Right">Destro</option></select></label>
+  </div>
+  <h3>Stile di gioco</h3>
+  <div class="grid">
+    <label>PlayStyle <small class="mut">(base e + insieme = uno o l'altro)</small><div class="pick"><input type="search" placeholder="Filtra…"><div class="opts col" data-pick="playstyles"></div><div class="cnt"></div></div></label>
+    <label>Ruoli EA<div class="pick"><input type="search" placeholder="Filtra…"><div class="opts col" data-pick="roles"></div><div class="cnt"></div></div></label>
+    <label>Familiarità con il ruolo EA<select name="role_level"><option value="">Qualsiasi</option><option value="+">Almeno +</option><option value="++">Solo ++</option></select></label>
+    <label>Skill minime (stelle)<select name="skills_min"><option value="">Qualsiasi</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+    <label>Piede debole minimo (stelle)<select name="wf_min"><option value="">Qualsiasi</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+  </div>
+  <h3>Statistiche minime</h3>
+  <div class="grid">
+    <label>Velocità (PAC)<input type="number" name="pace_min" min="0" max="99"></label>
+    <label>Tiro (SHO)<input type="number" name="shooting_min" min="0" max="99"></label>
+    <label>Passaggio (PAS)<input type="number" name="passing_min" min="0" max="99"></label>
+    <label>Dribbling (DRI)<input type="number" name="dribbling_min" min="0" max="99"></label>
+    <label>Difesa (DEF)<input type="number" name="defending_min" min="0" max="99"></label>
+    <label>Fisico (PHY)<input type="number" name="physical_min" min="0" max="99"></label>
+  </div>
+  <h3>Analisi</h3>
+  <div class="grid">
+    <label>Profitto minimo (vuoto = globale)<input type="number" name="min_profit" step="500" min="0"></label>
+    <label>Vendite/ora minime (vuoto = 5)<input type="number" name="min_sales_per_hour" min="0"></label>
+    <label>Carte da analizzare (max 100)<input type="number" name="top" min="1" max="100" placeholder="20"></label>
+    <label>Ripeti ogni (minuti, vuoto = solo a mano)<input type="number" name="repeat_min" min="0" step="30" placeholder="min. 30"></label>
+  </div>
+  <div class="mut" id="searchOptsInfo" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:12px"><button class="pri" id="searchSave">Salva</button><button class="ok" id="searchSaveRun">Salva e avvia</button>
+    <span class="mut"><small>Skill, piede debole e statistiche vengono controllati sulle righe di Futbin: con filtri stretti servono più pagine.</small></span></div>
+</div></dialog>
+<dialog id="cardDlg"><h2><span id="cardDlgT">Scheda</span><span class="sp"></span><button id="cardDlgX">Chiudi</button></h2><div id="cardDlgB"></div></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? '–' : Number(n).toLocaleString('it-IT');
+const ago = ts => { if (!ts) return '–'; const s = Date.now()/1000 - ts;
+  if (s < 60) return Math.round(s)+'s fa'; if (s < 3600) return Math.round(s/60)+' min fa';
+  if (s < 86400) return Math.round(s/3600)+' h fa'; return new Date(ts*1000).toLocaleDateString('it-IT'); };
+// Token di accesso: obbligatorio quando il server e' su un'altra macchina (salvato solo in questo browser).
+const getToken = () => { try { return localStorage.getItem('fc27_token') || ''; } catch { return ''; } };
+const api = async (path, opt={}) => {
+  for (;;) {
+    const r = await fetch('/api/'+path, {...opt, headers:{'Content-Type':'application/json', 'X-Token': getToken()},
+      body: opt.body ? JSON.stringify(opt.body) : undefined});
+    if (r.status === 401) {
+      const t = prompt('Token di accesso al server (lo trovi nella console del server o in data/config.json):', '');
+      if (t === null) throw new Error('token mancante');
+      try { localStorage.setItem('fc27_token', t.trim()); } catch {}
+      continue;
+    }
+    if (r.status === 429) { alert('Troppi tentativi con token errato: riprova tra qualche minuto.'); throw new Error('bloccato'); }
+    return r.json();
+  }
+};
+let state = null, selected = null, version = 0, editingRule = false;
+const picked = new Set();  // selezione multipla in watchlist (simulazione, regola)
+
+// Schede come sull'APK: Stato · Proposte · Occasioni · Storico · Impostaz.
+const TAB_IDS = ['stato', 'proposte', 'occasioni', 'storico', 'impostazioni'];
+function showTab(id) {
+  if (!TAB_IDS.includes(id)) id = 'stato';
+  for (const b of $('#tabs').querySelectorAll('[data-tab]')) {
+    const on = b.dataset.tab === id;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  for (const p of document.querySelectorAll('main .page')) p.classList.toggle('on', p.dataset.page === id);
+  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+  if (id === 'stato' && selected) requestAnimationFrame(() => selected && loadChart());
+}
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab);
+});
+// Occasioni: sotto-schede "Cerca occasioni" (Futbin) e "Ricerca manuale" (ricerche specifiche)
+function showSub(id) {
+  if (id !== 'manuale' && id !== 'ciclo') id = 'cerca';
+  for (const b of $('#dealTabs').querySelectorAll('[data-sub]')) {
+    const on = b.dataset.sub === id;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  for (const s of document.querySelectorAll('[data-subpage]')) s.hidden = s.dataset.subpage !== id;
+  try { localStorage.setItem('fc27_dealsub', id); } catch {}
+  if (id === 'ciclo') loadCycle();
+}
+$('#dealTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-sub]'); if (b) showSub(b.dataset.sub);
+});
+try { showSub(localStorage.getItem('fc27_dealsub')); } catch { showSub('cerca'); }
+$('#pendingHint').onclick = () => showTab('proposte');
+addEventListener('hashchange', () => showTab(location.hash.slice(1) || 'stato'));
+showTab(TAB_IDS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'stato');
+
+async function refresh() {
+  state = await api('state');
+  version = state.version;
+  render();
+}
+
+function render() {
+  const s = state;
+  $('#dScript').className = 'dot' + (s.script.online ? ' on' : '');
+  $('#tScript').textContent = s.script.online ? (s.script.paused_reason ? '· ' + s.script.paused_reason : '· ' + (s.script.status||'')) : '· offline';
+  $('#dMobile').className = 'dot' + (s.mobile.online ? ' on' : '');
+  $('#coins').textContent = fmt(s.script.coins);
+  $('#sph').textContent = fmt(s.script.searches_hour) + ' / ' + s.settings.max_searches_per_hour;
+  $('#spent').textContent = fmt(s.summary.spent_today) + ' / ' + fmt(s.settings.daily_spend_limit);
+  $('#monitor').checked = s.settings.monitor_enabled;
+  $('#autoBuy').checked = s.settings.auto_buy;
+  $('#autoSell').checked = s.settings.auto_sell;
+  $('#timingHub').checked = s.settings.auto_timing_hub;
+  $('#timingPersonal').checked = s.settings.auto_timing_personal;
+  const slPct = s.settings.stop_loss_pct;
+  $('#stopLoss').checked = s.settings.stop_loss_enabled && slPct > 0;
+  $('#stopLoss').disabled = !(slPct > 0);
+  $('#stopLossVal').textContent = slPct > 0 ? `−${slPct}%` : '(0%: impostalo in Impostazioni)';
+  const b = s.budget;
+  $('#budget').textContent = b.available == null ? '–' : fmt(b.available);
+  const st_ = state.settings, roiTop = st_.scan_roi_top_pct, roiBase = Math.min(st_.scan_roi_base_pct, roiTop);
+  if (roiTop > 0) $('#profitBase').value = `${fmt(Math.floor(st_.min_trade_profit * roiBase / roiTop))} · ricerca da ${fmt(Math.floor(st_.min_trade_profit * 100 / roiTop))}`;
+  $('#spendTotal').value = b.available == null ? 'crediti sconosciuti' :
+    `${fmt(b.available)} = ${fmt(b.coins)} − ${b.reserve_pct}% (${fmt(b.reserve)}) − ${fmt(b.committed)}`;
+  $('#budget').parentElement.title = b.available == null ? 'Crediti sconosciuti: apri la Web App con lo userscript' :
+    `Crediti ${fmt(b.coins)} − riserva ${b.reserve_pct}% (${fmt(b.reserve)}) − acquisti in corso ${fmt(b.committed)}`;
+  renderScan(s.scan, b);
+  renderSearches(s.searches || []);
+
+  const SITE = { futbin: 'Futbin', futgg: 'fut.gg', easysbc: 'EasySBC' };
+  const priceTitle = p => {
+    const st = p.site; if (!st) return p.price_source === 'webapp' ? 'Prezzo dalla Web App' : '';
+    const parts = Object.entries(st.prices || {}).map(([k, v]) => `${SITE[k] || k} ${fmt(v)}${k === st.dropped ? ' (scartato)' : ''}`);
+    return `Siti: ${parts.join(' · ') || 'nessun prezzo'}${st.spread_pct != null ? ` · differenza ${st.spread_pct}%` : ''}`;
+  };
+  $('#wl').innerHTML = s.players.map(p => {
+    const ch = p.change_24h; const r = p.rule;
+    return `<tr data-id="${p.id}" class="${p.id===selected?'sel':''}">
+      <td><input type="checkbox" data-pick="${p.id}" ${picked.has(p.id) ? 'checked' : ''}></td>
+      <td class="wlname"><img class="thumb" loading="lazy" src="${imgUrl(`/api/card/${p.id}/image`)}" alt="" data-card="${p.id}" onerror="this.src='icon.png';this.onerror=null"><span><b>${esc(p.name)}</b> <span class="mut">#${p.id}</span></span></td>
+      <td class="num">${p.rating ?? ''}</td>
+      <td class="num" title="${esc(priceTitle(p))}">${fmt(p.last_price)}${p.price_source === 'webapp' ? ' <span class="mut" title="dalla Web App">WA</span>' : ''}${p.site_warn ? ' <span title="' + esc('Prezzo dei siti incerto: ' + p.site_warn) + '">⚠</span>' : ''}</td>
+      <td class="num ${ch>0?'up':ch<0?'down':''}">${ch==null?'–':(ch>0?'+':'')+ch+'%'}</td>
+      <td class="num">${p.listings ?? '–'}</td>
+      <td class="num">${p.holdings}</td>
+      <td>${r.enabled || r.simulate ? `${r.max_buy && p.target_sell ? `<b class="up" title="Al prezzo massimo, tassa EA 5% inclusa">Profitto ${fmt(Math.floor(p.target_sell*0.95) - r.max_buy)}</b><br>` : ''}${stopLossHtml(r.max_buy, s.settings)}compra ≤ ${fmt(r.max_buy)} · vendi ${fmt(p.target_sell)}` :'<span class="mut">off</span>'}${autoBadge(p)}${r.simulate ? ` <span class="chip" title="Simulazione: nessun acquisto, solo notifiche">🧪 sim${p.sim_open ? ' · ' + p.sim_open + ' in vendita' : ''}</span>` : ''}${r.cycle ? ' <span class="chip" title="Ciclo settimanale: compra mer–gio, vende sab">📅 ciclo</span>' : ''}${targetBadge(p)}</td>
+      <td class="mut">${ago(p.last_ts)}</td>
+      <td><button class="bad" data-del="${p.id}">✕</button></td></tr>`;
+  }).join('') || '<tr><td colspan="10" class="mut">Nessun giocatore. Cercane uno qui sopra.</td></tr>';
+  for (const id of [...picked]) if (!s.players.some(p => p.id === id)) picked.delete(id);
+  renderBulk();
+  renderSim(s.sim);
+
+  $('#props').innerHTML = s.proposals.map(propHtml).join('') || '<div class="mut">Nessuna proposta.</div>';
+  $('#recent').innerHTML = (s.recent || []).map(propHtml).join('') || '<div class="mut">Nessuna operazione recente.</div>';
+  const pending = s.proposals.filter(p => p.status === 'pending' && p.expires > Date.now()/1000).length;
+  $('#tabPropLbl').textContent = pending ? `Proposte (${pending})` : 'Proposte';
+  const hint = $('#pendingHint');
+  if (pending) { hint.hidden = false; hint.textContent = `🔔 ${pending} proposte in attesa: clicca per vederle`; }
+  else hint.hidden = true;
+  const sm = s.summary;
+  $('#summary').innerHTML = stat('Acquisti', fmt(sm.bought_n)) + stat('Spesi', fmt(sm.bought_coins)) +
+    stat('Vendite', fmt(sm.sold_n)) + stat('Incasso netto', fmt(sm.sold_net));
+  renderPnl(s.pnl);
+  $('#log').innerHTML = s.log.map(l => `<div class="${l.level}"><span class="mut">${new Date(l.ts*1000).toLocaleTimeString('it-IT')}</span> ${esc(l.msg)}</div>`).join('');
+  if (s.server) $('#conn').innerHTML = `Nell'app Android inserisci:<br>Indirizzo server: ${s.server.urls.map(u=>`<code>${u}</code>`).join(' oppure ') || '<i>nessuna rete trovata</i>'}<br>Token: <code>${s.server.token}</code><br><small><a href="/a-team-fc-market.user.js">Installa / aggiorna lo userscript</a> (Tampermonkey poi lo aggiorna da solo da questo server)<br>${s.server.public ? 'Server pubblico: usa lo stesso indirizzo e token anche nel pannello dello userscript (pulsante "Server…").' : 'Il telefono deve essere sulla stessa rete Wi-Fi (oppure usa una VPN tipo Tailscale). Al primo avvio Windows potrebbe chiedere di consentire il server nel firewall.'}</small>`;
+
+  renderUpdate(s.update);
+  checkUserscript(s);
+  renderTelegram(s.telegram);
+  if (!editingRule && selected) fillSettingsOrRule(false);
+  if (!document.activeElement || !$('#settingsForm').contains(document.activeElement)) fillSettings();
+}
+
+// Perdita se scatta lo stop loss: comprata al prezzo max, rivenduta a -stop_loss_pct, tassa EA 5% inclusa
+function stopLossHtml(maxBuy, st) {
+  if (!maxBuy || !st.stop_loss_enabled || !(st.stop_loss_pct > 0)) return '';
+  const loss = Math.floor(maxBuy * (1 - st.stop_loss_pct / 100) * 0.95) - maxBuy;
+  const lossPct = (loss / maxBuy * 100).toLocaleString('it-IT', {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  return `<b class="down" title="Se la media dei siti scende del ${st.stop_loss_pct}% sotto l'acquisto si vende: perdita netta al prezzo max, tassa EA 5% inclusa">Stop ${st.stop_loss_pct.toLocaleString('it-IT')}% → netto ${lossPct}% (${fmt(loss)})</b><br>`;
+}
+
+// ---- ricerca occasioni (Futbin): pochi scambi con profitto alto dentro il budget
+function renderScan(sc, b) {
+  $('#scanStart').hidden = sc.running; $('#scanCancel').hidden = !sc.running;
+  const i = sc.info || {};
+  let info;
+  if (sc.running) info = `⏳ ${esc(sc.progress)}`;
+  else if (sc.error) info = `<span class="down">${esc(sc.error)}</span>` + (i.summary ? `<br><small>${esc(i.summary)}</small>` : '');
+  else if (sc.finished) info = `Classifica di ${sc.results.length} carte analizzate per guadagno probabile: ${sc.ok_count} nei parametri` +
+    (sc.top_count != null ? ` (${sc.top_count} TOP ≥ ${fmt(sc.min_profit)}, ${sc.ok_count - sc.top_count} BASE ≥ ${fmt(i.min_profit_base ?? sc.min_profit)})` : '') +
+    (sc.results.length > SHORTLIST && !scanAll ? `, qui i primi ${SHORTLIST}` : '') + ` · ` +
+    `budget ${fmt(sc.budget)} · ${ago(sc.finished)}` +
+    (i.summary ? `<br><small>${esc(i.summary)}</small>` : `, carte da ${fmt(i.min_price)} a ${fmt(i.max_price)}`);
+  else info = `Cerca carte molto scambiate che rendono almeno ${fmt(b.min_trade_profit)} a scambio, dentro il budget ` +
+    (b.available == null ? '(crediti sconosciuti: apri la Web App)' : fmt(b.available)) + '.';
+  const every = state.settings.scan_auto_every_h;
+  if (every) info += ` · 🔁 ogni ${every} ore` + (sc.started && !sc.running ? `, prossima verso le ${new Date((sc.started + every * 3600) * 1000).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})}` : '');
+  $('#scanInfo').innerHTML = info;
+  const more = sc.results.length > SHORTLIST;
+  $('#scanMoreRow').hidden = !more;
+  if (more) $('#scanMore').textContent = scanAll ? `Solo i primi ${SHORTLIST}` : `Mostra tutta la classifica (${sc.results.length})`;
+  // short list: i primi della classifica; se nei parametri sono meno di 10 si completa con le scartate migliori
+  $('#scanRes').innerHTML = scanRows(scanAll ? sc.results : sc.results.slice(0, SHORTLIST));
+}
+const SHORTLIST = 10;
+let scanAll = false;
+$('#scanMore').onclick = () => { scanAll = !scanAll; render(); };
+// righe dei risultati (ricerca generale e ricerche specifiche: sid = id della ricerca)
+function scanRows(results, sid) {
+  const days = {Mon:'lun',Tue:'mar',Wed:'mer',Thu:'gio',Fri:'ven',Sat:'sab',Sun:'dom'};
+  return results.map(r => `<tr class="${r.ok ? '' : 'mut'}${r.followed ? ' followed' : ''}" title="${esc(r.note || '')}" data-res="${r.futbin_id}"${r.ea_id ? ` data-ea="${r.ea_id}"` : ''}${sid ? ` data-rsid="${sid}"` : ''}>
+    <td class="num">${r.rank ?? ''}</td><td>${r.followed ? '<span class="seen" title="Già in watchlist">✓</span>' : ''}<b>${esc(r.name)}</b> <span class="mut">${esc(r.revision)}${r.rating ? ' ' + r.rating : ''}${r.source === 'easysbc' ? ' · <span title="Futbin non bastava: carta da EasySBC, vendite da fut.gg">fut.gg</span>' : ''}</span>${r.ea_id ? ` <button class="mini" data-card="${r.ea_id}" title="Scheda giocatore">🃏</button>` : ''}${r.ok ? '' : `<br><small>${esc(r.note)}</small>`}</td>
+    <td class="num">${fmt(r.buy_target)}</td><td class="num">${fmt(r.sell_target)}</td>
+    <td class="num ${r.profit > 0 ? 'up' : 'down'}"><b>${fmt(r.profit)}</b><br><small title="Rendimento netto, tassa EA inclusa">${r.tier ? `<b>${r.tier}</b> ` : ''}${r.roi_pct}%</small></td>
+    <td class="num">${r.sales_per_hour}<br><small title="vendite/ora a un prezzo ≤ acquisto">${r.buys_per_hour} acq.</small>${r.sales_7d != null ? `<br><small title="scambi nell'ultima settimana (stima dal ritmo orario se Futbin ne mostra meno)">${fmt(r.sales_7d)}/7g</small>` : ''}</td>
+    <td class="num ${r.trend_7d_pct > 0 ? 'up' : r.trend_7d_pct < 0 ? 'down' : ''}">${r.trend_7d_pct == null ? '–' : r.trend_7d_pct + '%'}</td>
+    <td>${r.cheapest_hour == null ? '–' : `compra ${String(r.cheapest_hour).padStart(2,'0')}:00 ${days[r.cheapest_day] || ''}<br><small>vendi ${String(r.dearest_hour).padStart(2,'0')}:00 ${days[r.dearest_day] || ''}</small>`}</td>
+    <td>${r.followed ? '<span class="mut">seguita</span>' : `<button class="ok" data-follow="${r.futbin_id}"${sid ? ` data-sid="${sid}"` : ''} title="${r.ok ? '' : 'Fuori parametri: la aggiungi lo stesso in watchlist'}">Segui</button>`}</td></tr>`).join('');
+}
+$('#scanStart').onclick = async () => { const r = await api('scan', {method:'POST', body:{}}); if (!r.ok) alert(r.error); refresh(); };
+$('#scanCancel').onclick = () => api('scan/cancel', {method:'POST'}).then(refresh);
+async function followResult(e) {
+  const id = e.target.dataset.follow; if (!id) return;
+  e.stopPropagation(); e.target.disabled = true;
+  const sid = e.target.dataset.sid;
+  const r = await api(sid ? `searches/${sid}/follow/${id}` : 'scan/follow/' + id, {method:'POST'});
+  if (!r.ok) alert(r.error); else if (!r.verified) alert('Carta aggiunta, ma il suo ID non è ancora nel database della Web App: controlla che sia la versione giusta.');
+  refresh();
+}
+$('#scanRes').addEventListener('click', followResult);
+
+// ---- ricerche specifiche: filtri Futbin salvati, avviabili a mano, tutte insieme o ripetute in automatico
+let opts = null, editingSearch = null;
+const openResults = new Set();
+// icone dei PlayStyle salvate nel server (static/ps, da Futbin); i nomi fut.gg diversi da Futbin con un alias
+const PS_ALIAS = {'Long Ball': 'Long Ball Pass', 'Low Driven': 'Low Driven Shot'};
+const psIcon = (name, plus) => `<img class="psi" src="ps/${plus ? 'plus/' : ''}${(PS_ALIAS[name] || name).toLowerCase().replace(/[^a-z0-9]/g, '')}.png" alt="" loading="lazy" onerror="this.remove()">`;
+const PICKS = ['positions', 'versions', 'leagues', 'nations', 'playstyles', 'roles'];
+// un solo elenco PlayStyle: valori "b:<nome>" (base) e "p:<nome>" (+); base e + insieme = uno o l'altro
+const psPicked = f => [...(f.playstyles || []).map(n => 'b:' + n), ...(f.playstyles_plus || []).map(n => 'p:' + n)];
+const STAT_LBL = {pace:'PAC', shooting:'SHO', passing:'PAS', dribbling:'DRI', defending:'DEF', physical:'PHY'};
+async function loadOpts(refresh) {
+  if (!opts || refresh) opts = await api('searches/options' + (refresh ? '?refresh=1' : ''));
+  return opts;
+}
+const optLabel = (key, v) => { const f = opts && (opts[key] || []).find(x => String(x[0]) === String(v)); return f ? f[1] : '#' + v; };
+const POS_FALLBACK = {GK:'PT (GK)',RB:'TD (RB)',RWB:'ED (RWB)',CB:'DC (CB)',LB:'TS (LB)',LWB:'ES (LWB)',
+  CDM:'CDC (CDM)',CM:'CC (CM)',CAM:'COC (CAM)',RM:'ED (RM)',LM:'ES (LM)',RW:'AD (RW)',LW:'AS (LW)',
+  ST:'AT (ST)',SW:'LI (SW)',RCB:'DCD (RCB)',LCB:'DCS (LCB)',RDM:'CDD (RDM)',LDM:'CDS (LDM)',
+  RCM:'CCD (RCM)',LCM:'CCS (LCM)',RAM:'COD (RAM)',LAM:'COS (LAM)',RF:'AD (RF)',CF:'CA (CF)',
+  LF:'AS (LF)',RS:'PD (RS)',LS:'PS (LS)'};
+const posLabel = p => (opts && opts.position_labels && opts.position_labels[p]) || POS_FALLBACK[p] || p;
+const posAbbr = p => { const l = posLabel(p); const i = l.indexOf(' ('); return i > 0 ? l.slice(0, i) : l; };
+const roleLabel = v => { const [pos, code] = v.split('_'); const f = opts && opts.roles.find(x => x[0] === v);
+  const pref = pos.split('-').map(posAbbr).join('/');
+  return `${pref} ${f ? f[1] : code}`; };
+function filterChips(f, html) {
+  const c = [], ps = [], range = (a, b, u) => a && b ? `${fmt(a)}–${fmt(b)}${u}` : a ? `≥ ${fmt(a)}${u}` : `≤ ${fmt(b)}${u}`;
+  if (f.player_name) c.push('giocatore: ' + f.player_name);
+  if (f.min_price || f.max_price) c.push(range(f.min_price, f.max_price, ' crediti'));
+  if (f.positions) c.push(f.positions.map(posLabel).join(', ') + ({main:' (principale)', alt:' (alternativo)'}[f.pos_type] || ''));
+  if (f.rating_min || f.rating_max) c.push(range(f.rating_min, f.rating_max, ' OVR'));
+  for (const k of ['versions', 'leagues', 'nations']) if (f[k]) c.push(f[k].map(v => optLabel(k, v)).join(', '));
+  const plusSet = new Set(f.playstyles_plus || []), baseSet = new Set(f.playstyles || []);
+  for (const p of f.playstyles || []) ps.push(plusSet.has(p) ? (html ? psIcon(p) + psIcon(p, true) + esc(p) + ' o +' : p + ' o +') : html ? psIcon(p) + esc(p) : p);
+  for (const p of f.playstyles_plus || []) if (!baseSet.has(p)) ps.push(html ? psIcon(p, true) + esc(p) + '+' : p + '+');
+  if (f.roles) c.push(f.roles.map(roleLabel).join(', ') + (f.role_level ? ` (${f.role_level})` : ''));
+  if (f.foot) c.push(f.foot === 'Left' ? 'piede sinistro' : 'piede destro');
+  if (f.skills_min) c.push(`skill ≥ ${f.skills_min}★`);
+  if (f.wf_min) c.push(`piede debole ≥ ${f.wf_min}★`);
+  for (const k in STAT_LBL) if (f[k + '_min']) c.push(`${STAT_LBL[k]} ≥ ${f[k + '_min']}`);
+  if (f.min_profit) c.push(`profitto ≥ ${fmt(f.min_profit)}`);
+  if (f.min_sales_per_hour) c.push(`≥ ${f.min_sales_per_hour} vendite/h`);
+  if (f.top) c.push(`${f.top} carte analizzate`);
+  // html: testo gia' escapato, con l'icona davanti a ogni PlayStyle
+  if (!html && ps.length) c.push(ps.join(', '));
+  const out = html ? [...c.map(esc), ...ps] : c;
+  return out.length ? out : ['tutte le carte, come la ricerca generale'];
+}
+function renderSearches(list) {
+  $('#srchAll').hidden = list.length < 2;
+  $('#srchList').innerHTML = list.map(s => {
+    const r = s.run, i = r.info || {};
+    let st;
+    if (r.running) st = r.queued ? '⏳ in coda: parte quando finisce la ricerca in corso' : `⏳ ${esc(r.progress)}`;
+    else if (r.error) st = `<span class="down">${esc(r.error)}</span>` + (i.summary ? `<br>${esc(i.summary)}` : '');
+    else if (r.finished) st = `<b>${r.ok_count}</b> carte nei parametri${r.top_count != null ? ` (${r.top_count} TOP)` : ''} su ${r.results.length} analizzate, prima il guadagno probabile più alto · ` +
+      `${ago(r.finished)}` + (i.summary ? `<br>${esc(i.summary)}` : ` · da ${fmt(i.min_price)} a ${fmt(i.max_price)}`);
+    else st = 'Mai avviata';
+    if (s.repeat_min) st += ` · 🔁 ogni ${s.repeat_min} min`;
+    const open = openResults.has(s.id) && r.results.length;
+    return `<div class="srch"><div class="row"><span class="t">${esc(s.name)}</span><span style="flex:1"></span>
+      ${r.running ? `<button data-scancel="${s.id}">Annulla</button>` : `<button class="pri" data-srun="${s.id}">Avvia</button>`}
+      ${r.results.length ? `<button data-sres="${s.id}">${open ? 'Nascondi' : 'Risultati'} (${r.results.length})</button>` : ''}
+      <button data-sedit="${s.id}">Modifica</button><button class="bad" data-sdel="${s.id}" title="Elimina ricerca">✕</button></div>
+      <div class="flt">${filterChips(s.filters, true).map(c => `<span>${c}</span>`).join('')}</div>
+      <div class="mut">${st}</div>
+      ${open ? `<div class="scroll"><table><thead><tr><th class="num" title="Posizione in classifica (guadagno probabile)">#</th><th>Carta</th><th class="num">Compra ≤</th><th class="num">Vendi</th><th class="num">Profitto</th>
+        <th class="num" title="Vendite all'ora e scambi nell'ultima settimana">Vend./h</th><th class="num">7g</th><th>Quando</th><th></th></tr></thead><tbody>${scanRows(r.results, s.id)}</tbody></table></div>` : ''}</div>`;
+  }).join('') || `<div class="mut">Nessuna ricerca salvata. Premi "＋ Nuova" per crearne una, per esempio attaccanti di Premier League
+    con overall 85+ e PlayStyle+ Rapid, oppure difensori centrali con difesa almeno 85.</div>`;
+}
+$('#srchList').addEventListener('click', async e => {
+  const d = e.target.dataset;
+  if (d.follow) return followResult(e);
+  if (d.srun) { const r = await api(`searches/${d.srun}/run`, {method:'POST', body:{}}); if (!r.ok) alert(r.error); refresh(); }
+  else if (d.scancel) { await api(`searches/${d.scancel}/cancel`, {method:'POST'}); refresh(); }
+  else if (d.sres) { const id = +d.sres; openResults.has(id) ? openResults.delete(id) : openResults.add(id); render(); }
+  else if (d.sedit) openSearch(state.searches.find(s => s.id === +d.sedit));
+  else if (d.sdel) { if (confirm('Eliminare questa ricerca?')) { await api('searches/' + d.sdel, {method:'DELETE'}); refresh(); } }
+});
+$('#srchAll').onclick = async () => { const r = await api('searches/run-all', {method:'POST'}); if (!r.ok) alert(r.error); refresh(); };
+$('#srchNew').onclick = () => openSearch(null);
+$('#searchDlgX').onclick = () => $('#searchDlg').close();
+
+// elenchi a scelta multipla (con filtro testuale per quelli lunghi)
+function fillPick(el, key, selected) {
+  const chk = (v, l, icon = '') => `<label data-txt="${esc(l.toLowerCase())}"><input type="checkbox" value="${esc(v)}"${selected.includes(String(v)) ? ' checked' : ''}>${icon}${esc(l)}</label>`;
+  let h = '';
+  if (key === 'positions') h = opts.positions.map(p => chk(p, posLabel(p))).join('');
+  else if (key === 'playstyles') {
+    const tog = (n, k) => `<label title="${esc(n)}${k === 'p' ? '+' : ''}"><input type="checkbox" value="${esc(k + ':' + n)}"${selected.includes(k + ':' + n) ? ' checked' : ''}>${psIcon(n, k === 'p')}${k === 'p' ? '+' : ''}</label>`;
+    for (const [g, names] of Object.entries(opts.playstyles)) h += `<div class="grp">${esc(g)}</div>` +
+      names.map(n => `<div class="psrow" data-txt="${esc(n.toLowerCase())}"><span class="n">${esc(n)}</span>${tog(n, 'b')}${tog(n, 'p')}</div>`).join('');
+  } else if (key === 'roles') h = opts.roles.map(([v]) => chk(v, roleLabel(v))).join('');
+  else h = (opts[key] || []).map(([v, l]) => chk(v, l)).join('') || '<span class="mut">Elenco non disponibile (Futbin non raggiungibile)</span>';
+  el.innerHTML = h;
+  pickCount(el);
+}
+function pickCount(el) {
+  const n = el.querySelector('.psrow') ? [...el.querySelectorAll('.psrow')].filter(r => r.querySelector('input:checked')).length
+    : el.querySelectorAll('input:checked').length;
+  el.parentElement.querySelector('.cnt').textContent = n ? `${n} selezionat${n === 1 ? 'o' : 'i'}` : 'Qualsiasi';
+}
+$('#searchForm').addEventListener('change', e => { const o = e.target.closest('.opts'); if (o) pickCount(o); });
+$('#searchForm').addEventListener('input', e => {
+  if (e.target.type !== 'search') return;
+  const q = e.target.value.trim().toLowerCase();
+  for (const l of e.target.parentElement.querySelectorAll('.opts [data-txt]')) l.hidden = q && !l.dataset.txt.includes(q);
+  for (const g of e.target.parentElement.querySelectorAll('.opts .grp')) g.hidden = !!q;
+});
+async function openSearch(s) {
+  editingSearch = s ? s.id : null;
+  $('#searchDlgT').textContent = s ? 'Modifica ricerca' : 'Nuova ricerca';
+  $('#searchOptsInfo').innerHTML = '⏳ Carico campionati e versioni da Futbin…';
+  $('#searchDlg').showModal();
+  try { await loadOpts(); } catch (e) { opts = null; }
+  if (!opts) { $('#searchOptsInfo').innerHTML = '<span class="down">Elenchi dei filtri non disponibili.</span>'; return; }
+  $('#searchOptsInfo').innerHTML = opts.error ? `<small class="down">Futbin non raggiungibile (${esc(opts.error)}): campionati, nazioni e versioni non sono disponibili.</small>` : '';
+  const f = s ? s.filters : {};
+  for (const el of $('#searchForm').querySelectorAll('[name]'))
+    el.value = el.name === 'name' ? (s ? s.name : '') : el.name === 'repeat_min' ? (s && s.repeat_min || '') : (f[el.name] ?? '');
+  for (const el of $('#searchForm').querySelectorAll('[data-pick]'))
+    fillPick(el, el.dataset.pick, el.dataset.pick === 'playstyles' ? psPicked(f) : (f[el.dataset.pick] || []).map(String));
+  for (const el of $('#searchForm').querySelectorAll('input[type=search]')) el.value = '';
+  $('#srchPlayerRes').innerHTML = '';
+  $('#srchPlayerPrice').innerHTML = ''; delete $('#srchPlayerPrice').dataset.fid;
+}
+async function saveSearch(run) {
+  const body = {filters: {}};
+  for (const el of $('#searchForm').querySelectorAll('[name]')) {
+    if (el.name === 'name') body.name = el.value.trim();
+    else if (el.name === 'repeat_min') body.repeat_min = +el.value || 0;
+    else if (el.name === 'player_name') { if (el.value.trim()) body.filters.player_name = el.value.trim(); }
+    else if (el.value !== '') body.filters[el.name] = el.type === 'number' || el.name.endsWith('_min') ? +el.value : el.value;
+  }
+  for (const el of $('#searchForm').querySelectorAll('[data-pick]')) {
+    const v = [...el.querySelectorAll('input:checked')].map(i => i.value);
+    if (el.dataset.pick === 'playstyles') {
+      for (const [k, key] of [['b:', 'playstyles'], ['p:', 'playstyles_plus']]) {
+        const names = v.filter(x => x.startsWith(k)).map(x => x.slice(2));
+        if (names.length) body.filters[key] = names;
+      }
+    } else if (v.length) body.filters[el.dataset.pick] = v;
+  }
+  if (!body.name) body.name = filterChips(body.filters).slice(0, 3).join(' · ').slice(0, 60);
+  const r = await api(editingSearch ? 'searches/' + editingSearch : 'searches', {method: editingSearch ? 'PUT' : 'POST', body});
+  if (!r.ok) return alert(r.error || 'errore');
+  $('#searchDlg').close();
+  if (run) { const x = await api(`searches/${r.search.id}/run`, {method:'POST', body:{}}); if (!x.ok) alert(x.error); }
+  openResults.add(r.search.id);
+  refresh();
+}
+$('#searchSave').onclick = () => saveSearch(false);
+$('#searchSaveRun').onclick = () => saveSearch(true);
+
+// autocomplete nome giocatore via Futbin /players/search (stesso della ricerca); fallback playerdb
+let srchPlayerT;
+$('#srchPlayer').addEventListener('input', e => {
+  clearTimeout(srchPlayerT);
+  const q = e.target.value.trim();
+  $('#srchPlayerPrice').innerHTML = ''; delete $('#srchPlayerPrice').dataset.fid;
+  if (q.length < 2) { $('#srchPlayerRes').innerHTML = ''; return; }
+  srchPlayerT = setTimeout(async () => {
+    let r;
+    try { r = await api('searches/suggest?q=' + encodeURIComponent(q)); }
+    catch { $('#srchPlayerRes').innerHTML = '<div class="mut">Errore di rete: puoi scrivere il nome a mano</div>'; return; }
+    const list = r.results || [];
+    if (!list.length) {
+      const why = r.error ? ` (${esc(r.error)})` : '';
+      $('#srchPlayerRes').innerHTML = `<div class="mut">Nessun risultato${why}: puoi lasciare il testo digitato</div>`;
+      return;
+    }
+    $('#srchPlayerRes').innerHTML = list.map(p =>
+      `<div data-pname="${esc(p.name)}"${p.futbin_id ? ` data-fid="${p.futbin_id}" data-slug="${esc(p.slug || '')}" data-rev="${esc(p.revision || '')}"` : ''}><b>${esc(p.name)}</b> ${p.rating ?? ''} <span class="mut">${esc(p.revision || p.position || '')}</span></div>`).join('');
+  }, 250);
+});
+$('#srchPlayerRes').addEventListener('click', e => {
+  const d = e.target.closest('[data-pname]'); if (!d) return;
+  $('#srchPlayer').value = d.dataset.pname;
+  $('#srchPlayerRes').innerHTML = '';
+  if (d.dataset.fid) showPlayerPrice(d.dataset.fid, d.dataset.slug, d.textContent.trim(), d.dataset.pname, d.dataset.rev);
+});
+// giocatore scelto: scheda (immagine + playstyle), prezzo attuale, ultima settimana con minimo e massimo,
+// prezzi di compravendita stimati; poi compila i campi sotto
+async function showPlayerPrice(fid, slug, label, name = '', rev = '') {
+  const box = $('#srchPlayerPrice');
+  box.dataset.fid = fid;
+  box.innerHTML = `<div class="mut">⏳ Scheda e valutazione di ${esc(label)}…</div>`;
+  const q = new URLSearchParams({slug: slug || 'x', name, revision: rev});
+  const m = await api(`searches/price/${fid}?${q}`).catch(e => ({error: e.message}));
+  if (box.dataset.fid !== String(fid)) return;  // nel frattempo e' stato scelto un altro giocatore
+  if (!m.ok) { box.innerHTML = `<div class="down">${esc(m.error || 'prezzo non disponibile')}</div>`; return; }
+  const c = m.card, v = m.valuation;
+  const ps = !('card' in m) ? '<span class="down">Scheda non disponibile: aggiorna il server</span>'
+    : !c ? `<span class="mut">Scheda non disponibile${m.card_error ? ': ' + esc(m.card_error) : ''}</span>` : !c.has_playstyles ? '<span class="mut">PlayStyle non disponibili</span>' :
+    (c.playstyles || []).map(p => `<span class="${p.plus ? 'plus' : ''}">${psIcon(p.name, p.plus)}${esc(p.name)}${p.plus ? '+' : ''}</span>`).join('<span class="sep">·</span>') || '<span class="mut">Nessun PlayStyle</span>';
+  const pct = x => x == null ? '' : (x > 0 ? '+' : '') + x.toLocaleString('it-IT', {maximumFractionDigits: 1}) + '%';
+  const val = !v ? '<div class="mut">Valutazione non disponibile: poche vendite recenti su Futbin.</div>' :
+    `<div style="border:1px solid var(--line, #2a3442);border-radius:8px;padding:8px 10px;margin:6px 0"><b>Valutazione compravendita</b>${v.source ? ` <span class="mut">· ${v.samples} ${esc(v.source)}</span>` : ''}<br>
+      ${v.no_trade ? `Nessuna compravendita con guadagno possibile ora.<br>
+      <span class="mut">Rivendita stimata ${fmt(v.sell_target)}: per guadagnare almeno il profitto minimo servirebbe comprare a ≤ ${fmt(v.buy_target)}, prezzo mai visto nelle vendite recenti.${v.trend_7d_pct != null ? ' Trend 7 giorni ' + pct(v.trend_7d_pct) + '.' : ''}</span><br>
+      <b class="down">⛔ Non comprare: aspetta che il prezzo si stabilizzi</b>`
+      : v.adjusted ? `Ai prezzi di oggi: compri a ~${fmt(v.market_buy)}, rivendi a ${fmt(v.sell_target)} → <b class="down">${fmt(v.market_profit)}</b> (in perdita)<br>
+      Per guadagnare: compra a ≤ <b style="color:var(--ok)">${fmt(v.buy_target)}</b> e rivendi a <b style="color:var(--warn)">${fmt(v.sell_target)}</b><br>
+      Guadagno netto (tassa 5%): <b>+${fmt(v.profit)}</b> ${v.roi_pct != null ? `(${pct(v.roi_pct)})` : ''}<br>
+      <span class="mut">${v.buy_share_pct > 0 ? `Vendite recenti a ≤ ${fmt(v.buy_target)}: ${Math.round(v.buy_share_pct)}% (~${Math.round(v.buys_per_hour)}/ora)` : 'Nessuna vendita recente a quel prezzo'}${v.trend_7d_pct != null ? ' · trend 7 giorni ' + pct(v.trend_7d_pct) : ''}</span><br>
+      <b class="down">⛔ Ora non conviene: ${v.buy_share_pct > 0 ? `compra solo con un'offerta a ≤ ${fmt(v.buy_target)}` : 'lascia stare finché il prezzo non si stabilizza'}</b>`
+      : `Compra a ≤ <b style="color:var(--ok)">${fmt(v.buy_target)}</b> · rivendi a <b style="color:var(--warn)">${fmt(v.sell_target)}</b><br>
+      Guadagno netto (tassa 5%): <b>${v.profit > 0 ? '+' : ''}${fmt(v.profit)}</b> ${v.roi_pct != null ? `(${pct(v.roi_pct)})` : ''}<br>
+      <span class="mut">${Math.round(v.sales_per_hour)} vendite/ora${v.trend_7d_pct != null ? ' · trend 7 giorni ' + pct(v.trend_7d_pct) : ''}</span><br>
+      ${v.profit > 0 ? '<b class="up">✅ Conviene: margine positivo ai prezzi attuali</b>'
+        : `<b class="down">⛔ Ora non conviene: per non perderci compra a ≤ ${fmt(v.break_even_buy)}</b>`}`}</div>`;
+  box.innerHTML = `<div style="display:flex;gap:10px;align-items:flex-start;margin:6px 0">
+      ${c && c.image ? `<img src="${imgUrl(c.image)}" alt="" style="width:96px;height:auto;flex:none">` : ''}
+      <div><b>${esc(label)}</b><br>Prezzo attuale <b>${fmt(m.current)}</b>
+        <span class="mut">· min 7g <b class="down">${fmt(m.min)}</b> · max 7g <b class="up">${fmt(m.max)}</b>${m.updated ? ' · ' + ago(m.updated) : ''}</span>
+        <div class="ps" style="margin-top:4px">${ps}</div></div></div>` + val +
+    marketHtml({...m, buy: v && !v.no_trade && v.buy_target, sell: v && !v.no_trade && v.sell_target}, 'Ultima settimana', false) +
+    '<div class="mut"><small>Tocca o passa sul grafico per vedere data e prezzo.</small></div>';
+  if (m.prefill) {
+    prefillSearch(m.prefill);
+    box.insertAdjacentHTML('beforeend', '<div class="mut"><small>✔ Campi sotto compilati con i dati del giocatore: controllali prima di salvare.</small></div>');
+  }
+}
+function prefillSearch(p) {
+  const form = $('#searchForm');
+  for (const k of ['min_price', 'max_price', 'rating_min', 'rating_max', 'min_profit']) {
+    const el = form.querySelector(`[name="${k}"]`); if (el && p[k] != null) el.value = p[k];
+  }
+  const nm = form.querySelector('[name="name"]'); if (nm && !nm.value.trim() && p.name) nm.value = p.name;
+  for (const k of ['positions', 'versions', 'playstyles']) {
+    const el = form.querySelector(`[data-pick="${k}"]`), vals = k === 'playstyles' ? psPicked(p) : p[k];
+    if (!el || !vals || !vals.length) continue;
+    const want = new Set(vals.map(String)), boxes = [...el.querySelectorAll('input[type=checkbox]')];
+    if (!boxes.some(i => want.has(i.value))) continue;
+    for (const i of boxes) i.checked = want.has(i.value);
+    pickCount(el);
+  }
+}
+
+// ---- notifiche Telegram: proposte con pulsanti Compra/Ignora, avvisi, link per aprire l'APK
+function renderTelegram(t) {
+  if (!t) return;
+  let h;
+  if (!t.configured) h = `Ricevi proposte e avvisi su Telegram, con i pulsanti per approvare e aprire l'app.<br>
+    <small>1. In Telegram apri <b>@BotFather</b>, invia <code>/newbot</code> e scegli nome e username.<br>
+    2. Incolla qui sotto il token che ti dà e premi "Salva token".<br>3. Premi il link che comparirà e poi <b>Avvia</b> nel bot.</small>`;
+  else if (!t.ok) h = `<span class="down">Bot non raggiungibile: ${esc(t.error || 'verifica in corso…')}</span><br><small>Token ${esc(t.token_hint)}</small>`;
+  else if (!t.linked) h = `Bot <b>@${esc(t.bot)}</b> pronto. Ultimo passo: <a href="${esc(t.link)}" target="_blank" rel="noopener">apri il bot e premi Avvia</a>
+    <br><small>Il link contiene un codice: solo la chat che lo usa riceverà le notifiche.</small>`;
+  else h = `✅ Collegato al bot <b>@${esc(t.bot)}</b>.${t.error ? ` <span class="down">${esc(t.error)}</span>` : ''}
+    <div class="row" style="margin-top:8px"><button data-tg="test">Messaggio di prova</button><button data-tg="unlink">Scollega chat</button></div>`;
+  $('#tg').innerHTML = h;
+  $('#tgToken').placeholder = t.configured ? `Token attuale ${t.token_hint} (incollane uno nuovo per cambiarlo)` : 'Token del bot (da @BotFather)';
+}
+$('#tgSave').onclick = async () => {
+  const token = $('#tgToken').value.trim();
+  if (!token) return;
+  await api('telegram', {method:'PUT', body:{token}});
+  $('#tgToken').value = '';
+  refresh();
+};
+$('#tg').addEventListener('click', async e => {
+  const a = e.target.dataset.tg; if (!a) return;
+  if (a === 'unlink' && !confirm('Scollegare la chat Telegram? Dovrai premere di nuovo Avvia nel bot.')) return;
+  const r = await api('telegram/' + a, {method:'POST'});
+  if (r.ok === false && r.error) alert(r.error);
+  refresh();
+});
+
+// ---- aggiornamenti (cartella Mega pubblica, come Vespera Control)
+function renderUpdate(u) {
+  if (!u) return;
+  const rv = u.remote && u.remote.version;
+  if (u.local_version) $('#appVer').textContent = `v${u.local_version} · Autore: Kadam`;
+  $('#upd').innerHTML = `Autore: <b>Kadam</b><br>Installata: <b>${esc(u.local_version)}</b> (rev ${u.local_code})` +
+    (rv ? ` · disponibile: <b>${esc(rv)}</b> (rev ${u.remote.versionCode ?? 0})` : '') +
+    `<br>${u.checking ? 'Controllo aggiornamenti…' : esc(u.message)}` +
+    (u.available && !u.installing ? `<div class="row" style="margin-top:8px"><button class="pri" id="updInstall">Aggiorna ora a ${esc(rv)}</button>
+      <span>Il server scarica l'aggiornamento, lo installa e si riavvia da solo (i dati restano).</span></div>` : '') +
+    (u.installing ? '<div style="margin-top:6px">⏳ Installazione in corso: il server si riavvia, la pagina si ricollega da sola.</div>' : '');
+  $('#updChip').hidden = !u.available;
+  $('#updChip').textContent = u.installing ? '⏳ Aggiornamento in corso' : u.available ? `⬆ Aggiornamento ${rv}` : '';
+}
+async function installUpdate() {
+  // scheda aperta adesso, col clic, altrimenti il browser la blocca: dopo il riavvio ci arriva lo userscript
+  const us = state && state.userscript;
+  if (us && us.installed && (!usTab || usTab.closed)) {
+    usTab = window.open('', '_blank');
+    if (usTab) usTab.document.write('<title>Userscript A-Team FC Market</title><p style="font:16px sans-serif;padding:24px">' +
+      'Aggiornamento del server in corso&hellip;<br>Al riavvio qui si apre lo userscript: conferma l&rsquo;aggiornamento in Tampermonkey.</p>');
+  }
+  const r = await api('update/install', {method:'POST'});
+  if (!r.ok && r.error) { alert(r.error); if (usTab && !usTab.closed) usTab.close(); usTab = null; }
+  refresh();
+}
+
+// ---- userscript: dopo l'aggiornamento del server, se in Tampermonkey è più vecchio lo si aggiorna in un'altra scheda
+let usTab = null, usOffered = '', serverVer = '';
+function openUserscript(tab) {
+  const us = state.userscript;
+  usOffered = us.bundled;
+  tab = tab && !tab.closed ? tab : window.open('', '_blank');
+  if (tab) tab.location.href = new URL(us.url, location.href).href;
+}
+function checkUserscript(s) {
+  const us = s.userscript, ver = s.update && s.update.local_version;
+  const restarted = !!(serverVer && ver && ver !== serverVer);
+  if (ver) serverVer = ver;
+  $('#usChip').hidden = !(us && us.outdated);
+  if (us && us.outdated) $('#usChip').textContent = `⬆ Userscript ${us.bundled}`;
+  if (!restarted) return;
+  // con l'aggiornamento automatico (senza clic) il browser può bloccare la scheda: resta il chip
+  if (us && us.outdated && usOffered !== us.bundled) openUserscript(usTab);
+  else if (usTab && !usTab.closed) usTab.close();
+  usTab = null;
+}
+$('#usChip').onclick = () => openUserscript(null);
+$('#upd').addEventListener('click', e => { if (e.target.id === 'updInstall') installUpdate(); });
+$('#updChip').onclick = () => {
+  showTab('impostazioni');
+  if (state && state.update && state.update.available && !state.update.installing) installUpdate();
+};
+$('#updCheck').onclick = async () => { await api('update/check', {method:'POST'}); refresh(); };
+
+function propHtml(p) {
+  const pending = p.status === 'pending' && p.expires > Date.now()/1000;
+  const what = p.kind === 'buy' ? `Compra a <b>${fmt(p.price)}</b> → vendi ${fmt(p.sell_price)}` :
+    `Vendi a <b>${fmt(p.sell_price)}</b> (pagato ${fmt(p.price)})`;
+  return `<div class="prop"><div class="row"><span class="t">${p.kind==='buy'?'🛒':'💰'} ${esc(p.name||p.player_id)}</span><button class="mini" data-card="${p.player_id}" title="Scheda giocatore">🃏 Scheda</button>
+    <span class="st ${p.status}">${p.status}</span><span class="sp" style="flex:1"></span><span class="mut">${ago(p.created)}</span></div>
+    <div>${what} · profitto ~<b class="${p.expected_profit>0?'up':'down'}">${fmt(p.expected_profit)}</b></div>
+    ${p.message && !pending ? `<div class="mut">${esc(p.message)}</div>` : ''}
+    ${pending ? `<div class="row" style="margin-top:6px">
+      ${p.kind==='sell' ? `<input type="number" step="50" value="${p.sell_price}" id="sp${p.id}">` : ''}
+      <button class="ok" data-approve="${p.id}">${p.kind==='buy'?'Compra':'Metti in vendita'}</button>
+      <button data-reject="${p.id}">Ignora</button>
+      <span class="mut">scade tra ${Math.max(0,Math.round(p.expires-Date.now()/1000))}s</span></div>` : ''}</div>`;
+}
+// auto compra/vendi effettivo del giocatore (regola o globale)
+const autoBadge = p => {
+  const a = p.auto || {}; if (!a.buy && !a.sell) return '';
+  const t = a.buy && a.sell ? 'auto compra+vendi' : a.buy ? 'auto compra' : 'auto vendi';
+  const own = p.rule.auto_buy >= 0 || p.rule.auto_sell >= 0;
+  return ` <span class="st done" title="${own ? 'impostato nella regola del giocatore' : "dall'impostazione globale"}">⚡ ${t}</span>${timingBadge(p)}`;
+};
+// orario dell'auto del giocatore (regola o globale): fonti attive e finestre ±slack
+const hh = h => String(h).padStart(2, '0');
+const hourWin = (hours, slack) => hours.map(h => `${hh((h - slack + 24) % 24)}–${hh((h + slack) % 24)}`).join(' / ');
+const timingSources = t => [t.hub && 'Futbin', t.personal && 'carta'].filter(Boolean).join(' o ');
+function timingBadge(p) {
+  const t = p.auto_timing; if (!t || (!t.hub && !t.personal)) return '';
+  const a = p.auto || {}, parts = [];
+  if (a.buy && t.buy_hours.length) parts.push('compra ' + hourWin(t.buy_hours, t.slack));
+  if (a.sell && t.sell_hours.length) parts.push('vendi ' + hourWin(t.sell_hours, t.slack));
+  const tip = `Auto solo in orario ${timingSources(t)} (${t.own ? 'regola del giocatore' : 'impostazione globale'}); fuori orario proposta da approvare`
+    + (parts.length ? '' : '. Nessuna ora consigliata ancora: per ora l\'auto non è limitato');
+  return ` <span class="chip" title="${esc(tip)}">🕒 ${parts.length ? parts.join(' · ') : timingSources(t) + ' (senza dati)'}${t.own ? ' ✎' : ''}</span>`;
+}
+function timingHtml(p) {
+  const t = p.auto_timing || {}, a = p.auto || {};
+  const src = t.own ? 'regola del giocatore' : 'impostazione globale';
+  if (!a.buy && !a.sell) return `🕒 Orario auto: l'auto è spento per questo giocatore, ogni operazione arriva come proposta da approvare.`;
+  if (!t.hub && !t.personal) return `🕒 Orario auto: nessuno (${src}) → l'auto compra/vende da solo a qualsiasi ora.`;
+  const line = (on, kind, hours) => !on ? '' : hours.length ? `${kind} da solo ${hourWin(hours, t.slack)}` : `${kind}: nessuna ora consigliata ancora (non limita)`;
+  const parts = [line(a.buy, 'compra', t.buy_hours), line(a.sell, 'vende', t.sell_hours)].filter(Boolean);
+  return `🕒 Orario auto ${timingSources(t)} (${src}): ${parts.join(' · ')}. Fuori da queste ore arriva la proposta da approvare.`;
+}
+const stat = (k, v) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---- scheda giocatore (carta, caratteristiche, playstyle; scaricata dal server da fut.gg)
+const vcls = v => v >= 80 ? 'v4' : v >= 70 ? 'v3' : v >= 50 ? 'v2' : 'v1';
+const imgUrl = path => path + (getToken() ? '?token=' + encodeURIComponent(getToken()) : '');
+function cardHtml(c) {
+  const stars = n => n ? '★'.repeat(n) + '<span class="mut">' + '★'.repeat(5 - n) + '</span>' : '–';
+  const chip = (k, v) => v ? `<span class="chip">${k} <b>${v}</b></span>` : '';
+  const pos = [c.position, ...(c.alt_positions || [])].filter(Boolean).map(posLabel).join(' / ');
+  return `<div class="pcard">${c.image ? `<img src="${imgUrl(c.image)}" alt="${esc(c.name)}">` : ''}<div class="body">
+    <div style="font:700 18px/1.2 var(--display);margin-bottom:6px">${esc(c.name)} <span class="${vcls(c.rating)}">${c.rating ?? ''}</span>
+      <span class="mut" style="font-weight:400">${esc(pos)} · ${esc(c.version || '')}</span></div>
+    <div class="info">${chip('Club', esc(c.club))}${chip('Lega', esc(c.league))}${chip('Nazione', esc(c.nation))}
+      ${chip('Piede', esc(c.foot))}<span class="chip">Piede debole ${stars(c.weak_foot)}</span><span class="chip">Skill ${stars(c.skill_moves)}</span>
+      ${chip('Altezza', c.height ? c.height + ' cm' : '')}${chip('Peso', c.weight ? c.weight + ' kg' : '')}${chip('AcceleRATE', esc(c.accelerate))}</div>
+    <h2 style="margin:8px 0 6px">Playstyle</h2>
+    <div class="ps">${!c.has_playstyles ? '<span class="mut">Non disponibili (fonte ' + esc(c.source) + ')</span>' :
+      c.playstyles.map(p => `<span class="${p.plus ? 'plus' : ''}">${psIcon(p.name, p.plus)}${esc(p.name)}${p.plus ? '+' : ''}</span>`).join('<span class="sep">·</span>') || '<span class="mut">Nessuno</span>'}</div>
+    <div class="attrs">${c.groups.map(g => `<div class="g"><h4><b class="${vcls(g.value)}">${g.value ?? '–'}</b> ${g.key} <span>${esc(g.label)}</span></h4>
+      ${g.attrs.filter(a => a.label !== g.label).map(a => `<div><span>${esc(a.label)}</span><b class="${vcls(a.value)}">${a.value ?? '–'}</b></div>`).join('')}</div>`).join('')}</div>
+    <div class="mut" style="margin-top:8px"><small>Fonte ${c.source_url ? `<a href="${esc(c.source_url)}" target="_blank" rel="noopener">${esc(c.source)}</a>` : esc(c.source)} · scaricata ${ago(c.fetched)}
+      · <a href="#" data-card-refresh="${c.id}">aggiorna</a></small></div></div></div>`;
+}
+// in cima alla scheda: andamento prezzo con le linee del target proposto (proposta, regola o ricerca)
+function marketHtml(m, title = 'Prezzo', target = true) {
+  const W = 600, H = 150, pt = 8, pb = 18;
+  const pts = (m.points || []).filter(p => p[1] > 0);
+  const lvl = [[m.buy, 'var(--ok)', 'compra ≤'], [m.sell, 'var(--warn)', 'vendi']].filter(l => l[0]);
+  let svg = '';
+  if (pts.length >= 2) {
+    const vs = [...pts.map(p => p[1]), ...lvl.map(l => l[0])];
+    let lo = Math.min(...vs), hi = Math.max(...vs); const pad = Math.max((hi - lo) * .08, hi * .01, 1); lo -= pad; hi += pad;
+    const t0 = pts[0][0], t1 = pts.at(-1)[0];
+    const x = t => (t - t0) / Math.max(t1 - t0, 1) * W, y = v => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+    const d = t => { const dt = new Date(t * 1000); return t1 - t0 > 86400 ? dt.toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'}) : dt.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'}); };
+    svg = `<svg class="mchart" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;touch-action:pan-y;cursor:crosshair"
+      data-pts="${esc(JSON.stringify(pts.map(p => [p[0], p[1]])))}" data-geo="${[W, H, pt, pb, lo, hi].join(',')}">` +
+      // linee vicine: etichetta compra sotto la linea, vendi sopra
+      lvl.map(([v, c, t], i) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="6 4"/>
+        <text x="${W}" y="${i === 0 && m.sell && Math.abs(y(m.buy) - y(m.sell)) < 14 ? y(v) + 13 : y(v) - 4}" text-anchor="end" font-size="11" fill="${c}">${t} ${fmt(v)}</text>`).join('') +
+      `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('')}" fill="none" stroke="var(--chart)" stroke-width="2" stroke-linejoin="round"/>
+      <text x="0" y="${H - 4}" font-size="11" fill="currentColor" opacity=".6">${d(t0)}</text>
+      <text x="${W}" y="${H - 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${d(t1)}</text>
+      <g class="hov" style="display:none;pointer-events:none"><line stroke="currentColor" stroke-opacity=".6" stroke-dasharray="4 3"/>
+        <circle r="4.5" fill="var(--chart)" stroke="#fff" stroke-width="1.5"/><rect rx="6" fill="var(--bg, #121822)" fill-opacity=".95" stroke="var(--chart)"/>
+        <text class="hd" font-size="11" fill="currentColor" opacity=".8"/><text class="hp" font-size="14" font-weight="700" fill="currentColor"/></g></svg>`;
+    const ps = pts.map(p => p[1]);
+    svg += `<div class="mut"><small>Ultimo ${fmt(ps.at(-1))} · min ${fmt(Math.min(...ps))} · max ${fmt(Math.max(...ps))} (${esc(m.source)})</small></div>`;
+  } else svg = '<div class="mut">Nessuno storico prezzi su Futbin né dalla Web App</div>';
+  const tgt = lvl.length ? `<b>Target: ${m.buy ? `<span style="color:var(--ok)">compra ≤ ${fmt(m.buy)}</span>` : ''}${m.buy && m.sell ? ' → ' : ''}${m.sell ? `<span style="color:var(--warn)">vendi ${fmt(m.sell)}</span>` : ''}${m.profit != null ? ` · profitto ~${fmt(m.profit)}` : ''}</b> <span class="mut">da ${esc(m.target_from)}</span>`
+    : '<span class="mut">Nessun target proposto</span>';
+  // orari: Futbin (fascia) e/o stima dalle vendite di questa carta
+  const tm = [];
+  if (m.cheapest_hour != null) tm.push(`Futbin: compra ${hh(m.cheapest_hour)}:00 (${esc(m.cheapest_day || '–')}), vendi ${hh(m.dearest_hour)}:00`);
+  if (m.personal_cheapest_hour != null) tm.push(`Carta: compra ${hh(m.personal_cheapest_hour)}:00 (${esc(m.personal_cheapest_day || '–')}), vendi ${hh(m.personal_dearest_hour)}:00`);
+  else if (m.personal_note) tm.push(esc(m.personal_note));
+  const tmHtml = target && tm.length ? `<div class="mut" style="margin-top:4px">🕒 ${tm.join('<br>')}</div>` : '';
+  return `<div style="margin-bottom:12px"><h2 style="margin:0 0 4px">${title}</h2>${svg}${target ? `<div style="margin-top:4px">${tgt}</div>` : ''}${tmHtml}</div>`;
+}
+// grafico prezzo: dito o mouse sul grafico = data e prezzo del punto piu' vicino
+function chartHover(e) {
+  const svg = e.target.closest && e.target.closest('svg.mchart'); if (!svg) return;
+  const pts = svg._pts || (svg._pts = JSON.parse(svg.dataset.pts));
+  const [W, H, pt, pb, lo, hi] = svg.dataset.geo.split(',').map(Number);
+  const r = svg.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width * W;
+  const t0 = pts[0][0], t1 = pts.at(-1)[0], t = t0 + Math.min(Math.max(fx / W, 0), 1) * (t1 - t0);
+  let best = 0; for (let i = 1; i < pts.length; i++) if (Math.abs(pts[i][0] - t) < Math.abs(pts[best][0] - t)) best = i;
+  const [bt, bv] = pts[best], x = (bt - t0) / Math.max(t1 - t0, 1) * W, y = pt + (1 - (bv - lo) / (hi - lo)) * (H - pt - pb);
+  const g = svg.querySelector('.hov'); g.style.display = '';
+  const ln = g.querySelector('line'); ln.setAttribute('x1', x); ln.setAttribute('x2', x); ln.setAttribute('y1', pt); ln.setAttribute('y2', H - pb);
+  const c = g.querySelector('circle'); c.setAttribute('cx', x); c.setAttribute('cy', y);
+  const dt = new Date(bt * 1000).toLocaleString('it-IT', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'});
+  const hd = g.querySelector('.hd'), hp = g.querySelector('.hp'); hd.textContent = dt; hp.textContent = fmt(bv);
+  const w = Math.max(hd.getComputedTextLength(), hp.getComputedTextLength()) + 16, h = 40;
+  const rx = Math.min(Math.max(x - w / 2, 2), W - w - 2), ry = y - h - 10 >= pt ? y - h - 10 : Math.min(y + 10, H - pb - h);
+  const rc = g.querySelector('rect'); rc.setAttribute('x', rx); rc.setAttribute('y', ry); rc.setAttribute('width', w); rc.setAttribute('height', h);
+  hd.setAttribute('x', rx + 8); hd.setAttribute('y', ry + 15); hp.setAttribute('x', rx + 8); hp.setAttribute('y', ry + 33);
+}
+document.addEventListener('pointermove', chartHover);
+document.addEventListener('pointerdown', chartHover);
+document.addEventListener('pointerout', e => {
+  const svg = e.target.closest && e.target.closest('svg.mchart');
+  if (svg && e.pointerType === 'mouse' && !svg.contains(e.relatedTarget)) svg.querySelector('.hov').style.display = 'none';
+});
+async function loadCard(id, box, refresh) {
+  box.innerHTML = '<div class="mut">⏳ Scarico la scheda…</div>';
+  const [c, m] = await Promise.all([api(`card/${id}${refresh ? '?refresh=1' : ''}`).catch(e => ({error: e.message})),
+                                    api(`card/${id}/market`).catch(() => null)]);
+  if (box.dataset.id && box.dataset.id !== String(id)) return;  // nel frattempo e' stato scelto un altro giocatore
+  box.innerHTML = c.error ? `<div class="down">Scheda non disponibile: ${esc(c.error)}</div>` : (m && !m.error ? marketHtml(m) : '') + cardHtml(c);
+  return c;
+}
+function placeCardDlg() {
+  const tb = document.querySelector('.topbar');
+  const top = (tb ? tb.getBoundingClientRect().bottom : 0) + 8;
+  document.documentElement.style.setProperty('--dlg-top', top + 'px');
+}
+function openCard(id) {
+  const b = $('#cardDlgB'); b.dataset.id = id; $('#cardDlgT').textContent = 'Scheda';
+  placeCardDlg();
+  $('#cardDlg').showModal();
+  loadCard(id, b).then(c => c && !c.error && ($('#cardDlgT').textContent = c.name));
+}
+window.addEventListener('resize', () => { if ($('#cardDlg').open) placeCardDlg(); });
+// clic su una riga dei risultati di ricerca = scheda; le scartate non hanno l'ID EA, lo ricava il server da Futbin
+document.addEventListener('click', async e => {
+  const tr = e.target.closest('tr[data-res]');
+  if (!tr || e.target.closest('button, a, input')) return;
+  if (tr.dataset.ea) return openCard(+tr.dataset.ea);
+  const sid = tr.dataset.rsid;
+  tr.style.cursor = 'wait';
+  const r = await api(sid ? `searches/${sid}/ea/${tr.dataset.res}` : 'scan/ea/' + tr.dataset.res).catch(e => ({error: e.message}));
+  tr.style.cursor = '';
+  if (r.ok) { tr.dataset.ea = r.ea_id; openCard(r.ea_id); } else alert(r.error);
+});
+$('#cardDlgX').onclick = () => $('#cardDlg').close();
+$('#cardDlg').addEventListener('click', e => { if (e.target.id === 'cardDlg') $('#cardDlg').close(); });
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-card]');
+  if (c) { e.stopPropagation(); openCard(+c.dataset.card); return; }
+  const r = e.target.closest('[data-card-refresh]');
+  if (r) { e.preventDefault(); const box = r.closest('#cardBox, #cardDlgB'); loadCard(+r.dataset.cardRefresh, box, true); }
+}, true);
+
+// ---- watchlist events
+async function removeFromWatchlist(pid) {
+  if (!confirm('Rimuovere il giocatore dalla watchlist? Lo storico prezzi resta salvato.')) return;
+  await api('players/'+pid, {method:'DELETE'});
+  if (+pid===selected) { selected=null; $('#detail').hidden=true; }
+  refresh();
+}
+$('#wl').addEventListener('click', async e => {
+  const pick = e.target.closest('[data-pick]');
+  if (pick) { e.stopPropagation(); pick.checked ? picked.add(+pick.dataset.pick) : picked.delete(+pick.dataset.pick); renderBulk(); return; }
+  const delBtn = e.target.closest('[data-del]');
+  if (delBtn) { e.stopPropagation(); await removeFromWatchlist(delBtn.dataset.del); return; }
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  showTab('stato');
+  selected = +tr.dataset.id; editingRule = false; render(); fillSettingsOrRule(true); loadChart();
+  $('#cardBox').dataset.id = selected; loadCard(selected, $('#cardBox'));
+});
+$('#removePlayer').onclick = () => { if (selected) removeFromWatchlist(selected); };
+$('#wlAll').onchange = e => {
+  picked.clear(); if (e.target.checked) state.players.forEach(p => picked.add(p.id));
+  for (const c of document.querySelectorAll('[data-pick]')) c.checked = e.target.checked;
+  renderBulk();
+};
+function renderBulk() {
+  const n = picked.size, total = state ? state.players.length : 0;
+  $('#wlBulk').hidden = !n;
+  $('#wlBulkN').textContent = n === 1 ? '1 selezionato' : `${n} selezionati`;
+  $('#wlAll').checked = total > 0 && n === total;
+}
+$('#wlBulk').addEventListener('click', async e => {
+  const b = e.target.closest('[data-bulk]'); if (!b) return;
+  if (b.dataset.bulk === 'clear') { picked.clear(); render(); return; }
+  const [k, v] = b.dataset.bulk.split(':');
+  await api('rules', {method:'PUT', body:{ids:[...picked], [k]: +v}});
+  refresh();
+});
+const TARGET_LBL = {ok:'', stale:'⚠ target da rivedere', unprofitable:'⛔ non conveniente', rising:'📈 prezzo salito', stopped:'⛔ acquisto fermato: prezzo salito', no_price:'⏳ in attesa prezzo', wait:'📅 attesa finestra'};
+function targetBadge(p) {
+  const t = p.targets; if (!t || (!TARGET_LBL[t.status] && !t.note)) return '';
+  return ` <span class="chip" title="${esc(t.note || '')}">${TARGET_LBL[t.status] || 'ℹ'}</span>`;
+}
+function targetHtml(p) {
+  const t = p.targets;
+  if (!t) return p.rule.enabled || p.rule.simulate ? '' : 'Target non monitorati: regola spenta.';
+  if (t.cycle) {
+    const ph = {buy:'finestra di acquisto', sell:'finestra di vendita', wait:'fuori finestra'}[t.cycle_phase] || '';
+    return `<b>📅 Ciclo settimanale</b> ${ago(t.checked)}: ${ph}${t.market ? `, mercato ${fmt(t.market)}` : ''}` +
+      (t.rise_pct != null ? ` · rialzo atteso ${t.rise_pct}% (${esc(t.rise_source || '')})` : '') +
+      (t.changed ? `<br>Ultimo adeguamento ${ago(t.changed)}` : '') + (t.note ? `<br>${esc(t.note)}` : '');
+  }
+  if (t.status === 'stopped' && !p.rule.enabled && !p.rule.simulate)
+    return `<b>⛔ Fase acquisto fermata in automatico</b> ${ago(t.checked)}<br>${esc(t.note)}`;
+  const pct = t.pct_day == null ? '' : ` · andamento atteso ${t.pct_day > 0 ? '+' : ''}${t.pct_day}%/giorno` +
+    (t.measured_pct_day == null ? ' (calo di base)' : ` (misurato ${t.measured_pct_day}%/giorno)`);
+  const phase = {pre_wl:' · prima della Weekend League', post_wl:' · fine Weekend League'}[t.phase] || '';
+  return `<b>Target monitorati</b> ${ago(t.checked)}: mercato ${fmt(t.market)}, atteso alla vendita ${fmt(t.expected)}${pct}${phase}` +
+    (t.changed ? `<br>Ultimo adeguamento automatico ${ago(t.changed)}` : '') + (t.note ? `<br>${esc(t.note)}` : '');
+}
+// Saldo vendite per periodo (calcolato dal server); il periodo scelto resta salvato nel browser
+let lastPnl = null;
+try { const v = localStorage.getItem('pnlPeriod'); if (v) $('#pnlPeriod').value = v; } catch (e) {}
+$('#pnlPeriod').onchange = e => { try { localStorage.setItem('pnlPeriod', e.target.value); } catch (x) {} renderPnl(lastPnl); };
+function renderPnl(pnl) {
+  lastPnl = pnl;
+  if (!pnl) { $('#pnl').innerHTML = '<div class="mut">Aggiorna il server per vedere il saldo.</div>'; return; }
+  const r = pnl[$('#pnlPeriod').value] || pnl.all;
+  const sign = v => (v > 0 ? '+' : '') + fmt(v);
+  $('#pnl').innerHTML = `<div class="stat"><b class="${r.profit > 0 ? 'up' : r.profit < 0 ? 'down' : ''}">${sign(r.profit)}</b><span>${r.profit < 0 ? 'Passivo' : 'Attivo'}</span></div>` +
+    stat('Vendite', fmt(r.n)) + stat('Incasso netto', fmt(r.revenue)) + stat('Costo acquisti', fmt(r.cost)) +
+    stat('In utile / in perdita', `${r.wins} / ${r.losses}`);
+  $('#pnlNote small').textContent = 'Incasso già al netto della tassa EA del 5%.' + (r.unmatched_n
+    ? ` Escluse ${r.unmatched_n} vendite di carte non comprate da qui (incasso ${fmt(r.unmatched_revenue)}, costo sconosciuto).` : '');
+}
+const SIM_LBL = {listed:'in vendita', sold:'venduta'};
+function renderSim(sim) {
+  if (!sim) return;
+  const m = sim.summary;
+  $('#simSummary').textContent = m.n ? `${m.n} acquisti simulati · ${m.sold} vendute (profitto netto ${fmt(m.profit)}) · ${m.open} in vendita`
+    : 'Nessuna operazione simulata. Attiva la simulazione su uno o più giocatori (watchlist o regola).';
+  $('#simRes').innerHTML = sim.trades.map(t => `<tr><td>${esc(t.name || String(t.player_id))}</td><td class="num">${fmt(t.buy_price)}</td>
+    <td class="num">${fmt(t.sell_price)}</td><td>${SIM_LBL[t.status] || t.status}</td>
+    <td class="num">${t.profit == null ? '–' : fmt(t.profit)}</td><td class="mut">${ago(t.sold_ts || t.buy_ts)}</td></tr>`).join('');
+}
+$('#simClear').onclick = async () => {
+  if (!confirm('Cancellare tutte le operazioni simulate?')) return;
+  await api('sim', {method:'DELETE'}); refresh();
+};
+
+// ---- ciclo settimanale: validazione dallo storico, carte candidate, registro occasioni
+let cycle = null;
+const pct = v => v == null ? '–' : `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v.toLocaleString('it-IT', {maximumFractionDigits: 1})}%</span>`;
+async function loadCycle(refresh) {
+  try { cycle = await api('cycle' + (refresh ? '?refresh=1' : '')); } catch { return; }
+  renderCycle();
+}
+function renderCycle() {
+  const c = cycle; if (!c) return;
+  const ph = {buy:`🟢 finestra di acquisto, ancora ${c.buy_left_h.toLocaleString('it-IT', {maximumFractionDigits: 1})} h`,
+    sell:`🟠 finestra di vendita, ancora ${c.sell_left_h.toLocaleString('it-IT', {maximumFractionDigits: 1})} h`, wait:'⏸ fuori finestra'}[c.phase];
+  const when = ts => new Date(ts*1000).toLocaleString('it-IT', {weekday:'short', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+  $('#cycInfo').innerHTML = `${ph} · acquisto <b>${esc(c.buy_label)}</b> (prossima ${when(c.next_buy)}) · vendita <b>${esc(c.sell_label)}</b> (prossima ${when(c.next_sell)})<br>` +
+    `Storico: ${fmt(c.tracked)} carte, ${fmt(c.points)} prezzi orari · ricalcolato ${ago(c.computed)}`;
+  const order = ['Heroes', 'TOTW', 'Promo', 'Base'];
+  const gs = Object.entries(c.groups).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  $('#cycGroups').innerHTML = gs.map(([g, v]) => `<tr><td><b>${esc(g)}</b>${v.cycle ? ' <span class="chip">ciclo</span>' : ''}</td>
+    <td class="num">${v.weeks}</td><td class="num">${v.n}</td><td class="num">${pct(v.median)}</td><td class="num">${pct(v.mean)}</td>
+    <td class="num">${v.n ? `${v.wins}/${v.n}` : '–'}</td><td class="num">${pct(v.rise_pct)}</td></tr>`).join('') ||
+    '<tr><td colspan="7" class="mut">Ancora nessuna settimana completa nello storico: serve almeno un mercoledì–sabato di prezzi orari.</td></tr>';
+  const only = $('#cycOnly').checked;
+  const cards = c.cards.filter(x => !only || x.eligible);
+  $('#cycCards').innerHTML = cards.slice(0, 150).map(x => {
+    const wk = x.weeks.map(w => `<span title="${new Date(w.week*1000).toLocaleDateString('it-IT')}: ${fmt(w.buy)} → ${fmt(w.sell)}">${pct(w.net_pct)}</span>`).join(' ');
+    const act = x.cycle ? '<span class="chip">📅 nel ciclo</span>' : x.followed ? '<span class="mut">in watchlist</span>' :
+      `<button data-cyc="${x.futbin_id}">Segui</button> <button data-cycsim="${x.futbin_id}" title="Solo notifiche, nessun acquisto">🧪</button>`;
+    return `<tr><td><b>${esc(x.name || '#' + x.futbin_id)}</b> <span class="mut">${x.rating ?? ''} ${esc(x.revision || '')}</span>${x.error ? ` <span title="${esc(x.error)}">⚠</span>` : ''}</td>
+      <td>${esc(x.group)}${x.stable ? '' : ' <span class="mut" title="Uscita da meno di una settimana o in calo forte">· non stabile</span>'}</td>
+      <td class="num">${fmt(x.price)}</td><td class="num">${pct(x.change_7d)}</td><td class="num">${x.age_days} g</td>
+      <td class="num">${x.summary.n}</td><td class="num">${pct(x.summary.median)}</td><td>${wk || '<span class="mut">–</span>'}</td><td>${act}</td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="mut">${c.tracked ? 'Nessuna carta Heroes/TOTW stabile nello storico: togli il filtro o lancia una ricerca occasioni.' : 'Storico vuoto: si riempie con le carte trovate dalle ricerche e quelle in watchlist (una carta ogni pochi secondi, quando Futbin è libero).'}</td></tr>`;
+  const counts = Object.fromEntries((c.opplog || []).map(r => [r.kind, r.n]));
+  $('#oppInfo').innerHTML = Object.entries(c.kinds).map(([k, lbl]) => `${esc(lbl)}: <b>${fmt(counts[k] || 0)}</b>`).join(' · ');
+  const sel = $('#oppKind');
+  if (sel.options.length === 1) for (const [k, lbl] of Object.entries(c.kinds)) sel.add(new Option(lbl, k));
+}
+$('#cycRefresh').onclick = () => loadCycle(true);
+$('#cycOnly').onchange = renderCycle;
+$('#cycCards').addEventListener('click', async e => {
+  const b = e.target.closest('[data-cyc],[data-cycsim]'); if (!b) return;
+  const sim = !!b.dataset.cycsim, fid = b.dataset.cyc || b.dataset.cycsim;
+  if (!sim && !confirm('Seguire la carta col ciclo settimanale? Con la regola attiva comprerà davvero nella finestra di acquisto (auto o con proposta, come le altre regole).')) return;
+  b.disabled = true;
+  const r = await api(`cycle/follow/${fid}`, {method:'POST', body:{simulate: sim}});
+  if (!r.ok) alert(r.error || 'errore');
+  await refresh(); loadCycle(true);
+});
+const download = path => { const a = document.createElement('a'); a.href = imgUrl('/api/' + path).replace('?token', path.includes('?') ? '&token' : '?token'); a.click(); };
+$('#oppCsv').onclick = () => download(`opplog?format=csv&days=${$('#oppDays').value}${$('#oppKind').value ? '&kind=' + $('#oppKind').value : ''}`);
+$('#histCsv').onclick = () => download(`hist?format=csv&days=${$('#oppDays').value}`);
+
+let st;
+$('#search').addEventListener('input', e => {
+  clearTimeout(st); const q = e.target.value.trim();
+  if (!q) { $('#results').innerHTML=''; return; }
+  st = setTimeout(async () => {
+    const r = await api('playerdb?q=' + encodeURIComponent(q));
+    let html = r.results.map(p => `<div data-add="${p.id}" data-name="${esc(p.name)}" data-r="${p.rating??''}">＋ <b>${esc(p.name)}</b> ${p.rating??''} <span class="mut">#${p.id}</span></div>`).join('');
+    if (/^\d+$/.test(q) && !r.results.length) html += `<div data-add="${q}" data-name="" data-r="">＋ Aggiungi ID <b>${q}</b> (nome sconosciuto)</div>`;
+    if (!r.size) html += `<div class="mut">Database giocatori vuoto: apri la Web App con lo userscript attivo per caricarlo, oppure inserisci l'ID della carta (definitionId).</div>`;
+    $('#results').innerHTML = html || '<div class="mut">Nessun risultato</div>';
+  }, 250);
+});
+$('#results').addEventListener('click', async e => {
+  const d = e.target.closest('[data-add]'); if (!d) return;
+  await api('players', {method:'POST', body:{id:+d.dataset.add, name:d.dataset.name || undefined, rating:d.dataset.r ? +d.dataset.r : null}});
+  $('#search').value=''; $('#results').innerHTML=''; refresh();
+});
+
+// ---- rule
+function fillSettingsOrRule(force) {
+  const p = state.players.find(x => x.id === selected); if (!p) return;
+  $('#detail').hidden = false; $('#dName').textContent = `${p.name} ${p.rating ?? ''}`;
+  if (force || !editingRule) for (const el of $('#ruleForm').querySelectorAll('[name]'))
+    el.value = String(el.name.startsWith('auto_') ? (p.rule[el.name] ?? -1) : (+p.rule[el.name] || 0));
+  const r = p.rule; const sell = r.sell_price || p.target_sell;
+  $('#ruleHint').textContent = r.max_buy && sell ? `Profitto atteso al prezzo max: ${fmt(Math.floor(sell*0.95) - r.max_buy)} (tassa EA 5%)` : '';
+  $('#timingBox').textContent = timingHtml(p);
+  $('#targetBox').innerHTML = targetHtml(p);
+}
+$('#ruleForm').addEventListener('input', () => editingRule = true);
+$('#saveRule').onclick = async () => {
+  const body = {}; for (const el of $('#ruleForm').querySelectorAll('[name]')) body[el.name] = +el.value;
+  await api('rules/'+selected, {method:'PUT', body}); editingRule = false; refresh();
+};
+
+// ---- settings
+function fillSettings() {
+  for (const el of $('#settingsForm').querySelectorAll('[name]')) el.value = String(state.settings[el.name]);
+}
+$('#saveSettings').onclick = async () => {
+  const body = {}; for (const el of $('#settingsForm').querySelectorAll('[name]')) body[el.name] = el.value === 'true' ? true : el.value === 'false' ? false : +el.value;
+  await api('settings', {method:'PUT', body}); refresh();
+};
+$('#autoBuy').onchange = e => {
+  if (e.target.checked && !confirm('Auto compra globale: i giocatori che seguono il globale verranno comprati senza conferma. Continuare?')) { e.target.checked = false; return; }
+  api('settings', {method:'PUT', body:{auto_buy:e.target.checked}}).then(refresh);
+};
+$('#autoSell').onchange = e => api('settings', {method:'PUT', body:{auto_sell:e.target.checked}}).then(refresh);
+$('#timingHub').onchange = e => api('settings', {method:'PUT', body:{auto_timing_hub:e.target.checked}}).then(refresh);
+$('#timingPersonal').onchange = e => api('settings', {method:'PUT', body:{auto_timing_personal:e.target.checked}}).then(refresh);
+$('#stopLoss').onchange = e => api('settings', {method:'PUT', body:{stop_loss_enabled:e.target.checked}}).then(refresh);
+$('#monitor').onchange = e => api('settings', {method:'PUT', body:{monitor_enabled:e.target.checked}}).then(refresh);
+
+// ---- proposals
+$('#props').addEventListener('click', async e => {
+  const a = e.target.dataset.approve, r = e.target.dataset.reject;
+  if (a) { const sp = $('#sp'+a); const res = await api(`proposals/${a}/approve`, {method:'POST', body: sp ? {sell_price:+sp.value} : {}}); if (!res.ok) alert(res.error); refresh(); }
+  if (r) { await api(`proposals/${r}/reject`, {method:'POST'}); refresh(); }
+});
+
+// ---- chart
+$('#period').onchange = () => { $('#customRange').hidden = $('#period').value !== 'custom'; loadChart(); };
+$('#from').onchange = $('#to').onchange = loadChart;
+async function loadChart() {
+  if (!selected) return;
+  let to = Date.now()/1000, from;
+  if ($('#period').value === 'custom') {
+    if (!$('#from').value) return;
+    from = new Date($('#from').value).getTime()/1000;
+    if ($('#to').value) to = new Date($('#to').value).getTime()/1000;
+  } else from = to - +$('#period').value;
+  const d = await api(`prices?player=${selected}&from=${from}&to=${to}`);
+  drawChart(d.points, from, to);
+  const s = d.stats;
+  $('#stats').innerHTML = s ? stat('Attuale', fmt(s.last)) + stat('Minimo', fmt(s.min)) + stat('Massimo', fmt(s.max)) +
+    stat('Media', fmt(s.avg)) + stat('Variazione', `<span class="${s.change_pct>0?'up':s.change_pct<0?'down':''}">${s.change_pct>0?'+':''}${s.change_pct}%</span>`) +
+    stat('Volatilità', s.volatility_pct + '%') + stat('Rilevazioni', s.count) : '<div class="mut">Nessun dato nel periodo.</div>';
+}
+function drawChart(pts, from, to) {
+  const svg = $('#chart'); const W = svg.clientWidth || 600, H = 260, pl = 62, pr = 10, pt = 10, pb = 26;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (!pts.length) { svg.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".5">Nessun dato</text>`; return; }
+  const ps = pts.map(p => p.price); let lo = Math.min(...ps), hi = Math.max(...ps);
+  if (lo === hi) { lo *= .95; hi *= 1.05; } const pad = (hi-lo)*.08; lo -= pad; hi += pad;
+  const x = t => pl + (t-from)/(to-from) * (W-pl-pr), y = v => pt + (1-(v-lo)/(hi-lo)) * (H-pt-pb);
+  let g = '';
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi-lo)*i/4;
+    g += `<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".1"/>
+      <text x="${pl-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${fmt(Math.round(v))}</text>`; }
+  const span = to - from;
+  for (let i = 0; i <= 4; i++) { const t = from + span*i/4; const d = new Date(t*1000);
+    const lbl = span <= 86400 ? d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) : d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}) + (span<=259200?' '+d.getHours()+'h':'');
+    g += `<text x="${x(t)}" y="${H-6}" text-anchor="${i===0?'start':i===4?'end':'middle'}" font-size="11" fill="currentColor" opacity=".6">${lbl}</text>`; }
+  const line = pts.map((p,i) => `${i?'L':'M'}${x(p.ts).toFixed(1)},${y(p.price).toFixed(1)}`).join('');
+  const area = line + `L${x(pts.at(-1).ts).toFixed(1)},${H-pb}L${x(pts[0].ts).toFixed(1)},${H-pb}Z`;
+  const p = state.players.find(q => q.id === selected); let rl = '';
+  if (p && p.rule.enabled && p.rule.max_buy > lo && p.rule.max_buy < hi)
+    rl = `<line x1="${pl}" x2="${W-pr}" y1="${y(p.rule.max_buy)}" y2="${y(p.rule.max_buy)}" stroke="var(--ok)" stroke-dasharray="5 4"/>
+      <text x="${W-pr}" y="${y(p.rule.max_buy)-4}" text-anchor="end" font-size="11" fill="var(--ok)">max acquisto</text>`;
+  svg.innerHTML = `<defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--chart);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--chart);stop-opacity:0"/></linearGradient></defs>` + g +
+    `<path d="${area}" fill="url(#cg)"/><path d="${line}" fill="none" stroke="var(--chart)" stroke-width="2.5" stroke-linejoin="round"/>` +
+    pts.map(q => `<circle cx="${x(q.ts)}" cy="${y(q.price)}" r="2.5" fill="var(--chart)"><title>${new Date(q.ts*1000).toLocaleString('it-IT')}: ${fmt(q.price)} (${q.listings} inserz.)</title></circle>`).join('') + rl;
+}
+addEventListener('resize', () => selected && loadChart());
+
+// ---- live updates (long-poll)
+async function live() {
+  for (;;) {
+    try { const r = await api(`wait?since=${version}&wait=25`); if (r.version !== version) { await refresh(); if (selected) loadChart(); } }
+    catch { await new Promise(r => setTimeout(r, 3000)); }
+  }
+}
+setInterval(() => state && render(), 5000);
+// le etichette di campionati e nazioni delle ricerche salvate arrivano da Futbin
+refresh().then(() => { if (state.searches && state.searches.length) loadOpts().then(render).catch(() => {}); live(); });
+</script>
+</body>
+</html>

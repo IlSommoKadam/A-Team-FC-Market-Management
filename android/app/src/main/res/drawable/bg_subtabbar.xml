@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Barra sotto-schede (Occasioni): navy dell'intestazione, angoli in alto arrotondati, filo ciano in basso -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="#F2102C48" />
+            <corners android:topLeftRadius="12dp" android:topRightRadius="12dp" />
+        </shape>
+    </item>
+    <item android:gravity="bottom" android:height="2dp">
+        <shape><solid android:color="#8C00E5FF" /></shape>
+    </item>
+</layer-list>

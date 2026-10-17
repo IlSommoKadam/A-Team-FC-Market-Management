@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Il server dell'utente può essere http://IP:porta (rete locale o VPN), quindi il chiaro resta
+  permesso; gli aggiornamenti da Mega invece solo in HTTPS.
+  I domini IP non sono supportati da domain-config, quindi il chiaro resta permesso di base
+  ma i certificati accettati sono solo quelli di sistema (niente CA aggiunte dall'utente).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">mega.nz</domain>
+        <domain includeSubdomains="true">mega.co.nz</domain>
+        <domain includeSubdomains="true">mega.io</domain>
+    </domain-config>
+</network-security-config>

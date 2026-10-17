@@ -1,0 +1,67 @@
+A-Team FC Market - server
+================================================================
+
+SERVER IN CASA, SU QUESTO PC (il caso piu' semplice)
+   - Doppio click su installa_su_questo_pc.bat: copia il server, crea il collegamento
+     "A-Team FC Market server" su Desktop e menu Start e lo avvia.
+   - Il server vive come icona vicino all'orologio (se non la vedi: freccina ^).
+     Clic = dashboard/impostazioni. Tasto destro = Copia token, Copia indirizzo,
+     Avvia con Windows, Chiudi server.
+   - Userscript sullo stesso PC: indirizzo http://127.0.0.1:8765, token vuoto.
+
+SERVER REMOTO CON HTTPS (DuckDNS + Caddy): istruzioni qui sotto.
+
+A-Team FC Market - server remoto con HTTPS (DuckDNS + Caddy)
+================================================================
+
+Copia questa cartella sulla macchina con IP pubblico statico (Windows 64 bit).
+
+1) NOME DUCKDNS (una volta sola)
+   - Vai su https://www.duckdns.org, accedi e crea un sottodominio,
+     es. ateam-tuonome  ->  ateam-tuonome.duckdns.org
+   - Nel campo "current ip" inserisci l'IP pubblico statico del server e premi "update ip".
+   - Copia il TOKEN DuckDNS (in alto nella pagina): serve a Caddy per il certificato.
+
+2) PORTE
+   - Le porte 80 e 443 NON servono: il certificato si ottiene con la verifica DNS di DuckDNS.
+   - Sul router: scegli una porta ESTERNA (es. 8443) e inoltrala a una porta INTERNA
+     del server (es. 443, oppure la stessa 8443).
+     ATTENZIONE: i browser bloccano molte porte basse (es. 101, 110, 143, 993...):
+     usa 8443 o un'altra porta alta, altrimenti il sito risulta irraggiungibile.
+     Se il router permette solo porte basse: fra 100 e 110 vanno bene 100, 105, 106, 107, 108.
+   - Sul server: tasto destro su apri_porte.bat > Esegui come amministratore
+     (apre la porta INTERNA nel firewall di Windows).
+   - La porta 8765 NON va aperta: il server ascolta solo in locale, passa tutto da Caddy.
+
+3) CADDY
+   - Scarica Caddy per Windows amd64 da https://caddyserver.com/download
+     AGGIUNGENDO il modulo github.com/caddy-dns/duckdns (cercalo nella lista e selezionalo).
+   - Rinomina il file in caddy.exe e mettilo in questa cartella.
+
+4) AVVIO
+   - Doppio click su avvia_server.bat. La prima volta chiede nome DuckDNS, porta esterna,
+     porta interna e token DuckDNS (salvati in dominio.txt, porta.txt, porta_interna.txt,
+     duckdns_token.txt). Si aprono due finestre: il server e Caddy.
+   - Al primo avvio Caddy ottiene il certificato (qualche decina di secondi).
+   - Il log di Caddy e' anche in caddy.log.
+   - Il TOKEN del server e' scritto nella sua finestra e in data\config.json.
+
+5) COLLEGARE I COMPONENTI (indirizzo https://ateam-tuonome.duckdns.org:8443 + token)
+   - Dashboard: apri l'indirizzo nel browser, inserisci il token quando richiesto.
+   - Userscript (Web App EA): pulsante "Server..." nel pannello; alla prima connessione
+     Tampermonkey chiede il permesso per il dominio: "Always allow domain".
+   - APK: indirizzo e token nella schermata principale, poi "Salva e collega".
+
+AVVIO AUTOMATICO CON WINDOWS (facoltativo)
+   Utilita' di pianificazione > Crea attivita' > trigger "All'avvio",
+   azione: avvia_server.bat (cartella "Inizia in" = questa cartella),
+   "Esegui indipendentemente dalla connessione dell'utente".
+
+PROBLEMI COMUNI
+   - Caddy non ottiene il certificato: guarda caddy.log; controlla il token DuckDNS
+     (duckdns_token.txt) e che caddy.exe includa il modulo caddy-dns/duckdns
+     (caddy.exe list-modules deve mostrare dns.providers.duckdns).
+   - Certificato ok ma da fuori non si collega: controlla l'inoltro sul router
+     (esterna -> interna) e il firewall (apri_porte.bat).
+   - Per cambiare porte o token cancella il relativo file .txt e rilancia.
+   - "token non valido": copia il token da data\config.json, senza spazi.

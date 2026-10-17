@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>A-Team FC Market</title>
+  <!-- Variante "icone piccole" del FreshPack (freshpack/00_Concept_Board.png): stessa piastrella di
+       freshpack/12_App_Icon_Vector.svg, A con corona e pallone del logo, senza scritte.
+       Versione con scritte: icon-full.svg -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102C48"/><stop offset="1" stop-color="#0A0F1A"/></linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".5" stop-color="#C0CBD8"/><stop offset="1" stop-color="#718DAA"/></linearGradient>
+    <linearGradient id="b"><stop stop-color="#00E5FF"/><stop offset="1" stop-color="#006AFF"/></linearGradient>
+  </defs>
+  <rect x="12" y="12" width="488" height="488" rx="92" fill="url(#bg)" stroke="url(#s)" stroke-width="8"/>
+  <path d="M32 105 105 32H407L480 105V407L407 480H105L32 407Z" fill="none" stroke="url(#b)" stroke-width="5"/>
+  <g transform="translate(68.5 82) scale(1.25)">
+    <path d="M25 255 150 20 275 255H218L150 128 82 255Z" fill="url(#s)" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M107 102 150 20 193 102 150 87Z" fill="url(#b)"/>
+    <path d="M100 12 118 0 134 13 150 0 166 13 182 0 200 12 191 34H109Z" fill="url(#s)"/>
+    <circle cx="150" cy="245" r="34" fill="#0A0F1A" stroke="url(#s)" stroke-width="5"/>
+    <path d="M125 229 150 217 175 229 171 255 150 271 129 255Z" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+</svg>

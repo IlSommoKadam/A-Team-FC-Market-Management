@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cartella pubblica Mega (Share\pub\Pubblici) con fc27market-version.json e ATeamFCMarket.apk -->
+    <string name="mega_version_url" translatable="false">https://mega.nz/folder/<ID_CARTELLA>#<CHIAVE></string>
+</resources>

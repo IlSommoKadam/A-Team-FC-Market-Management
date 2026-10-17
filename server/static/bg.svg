@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" preserveAspectRatio="xMidYMid slice">
+  <!-- Sfondo nello stile del FreshPack (freshpack/07_Backgrounds_Reference.png, quarto pannello):
+       navy, griglia esagonale, lame di luce blu/ciano, schegge argento -->
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#102C48"/>
+      <stop offset=".55" stop-color="#0A0F1A"/>
+      <stop offset="1" stop-color="#07101f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".78" cy=".22" r=".55">
+      <stop offset="0" stop-color="#006AFF" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#006AFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx=".12" cy=".95" r=".5">
+      <stop offset="0" stop-color="#00E5FF" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#00E5FF" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="hex" width="120" height="208" patternUnits="userSpaceOnUse">
+      <path d="M60 0 120 34.6V104L60 138.6 0 104V34.6ZM60 138.6V208"
+            fill="none" stroke="#5f8fc7" stroke-opacity=".10" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00E5FF" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#00E5FF" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#006AFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" fill="url(#hex)"/>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <rect width="1920" height="1080" fill="url(#glow2)"/>
+  <!-- schegge argento e blu -->
+  <path d="M1920 0V420L1520 0Z" fill="#C0CBD8" opacity=".07"/>
+  <path d="M1920 300V760L1380 0H1560Z" fill="#006AFF" opacity=".08"/>
+  <path d="M0 760 380 1080H0Z" fill="#C0CBD8" opacity=".05"/>
+  <path d="M0 0H520L0 360Z" fill="#006AFF" opacity=".06"/>
+  <!-- lame di luce -->
+  <g stroke-linecap="round">
+    <path d="M820 1080 1920 120" stroke="url(#beam)" stroke-width="5"/>
+    <path d="M1040 1080 1920 300" stroke="url(#beam)" stroke-width="2" opacity=".7"/>
+    <path d="M0 640 760 0" stroke="url(#beam)" stroke-width="2" opacity=".45"/>
+  </g>
+</svg>

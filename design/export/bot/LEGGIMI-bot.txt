@@ -1,0 +1,33 @@
+GRAFICHE E TESTI PER IL BOT TELEGRAM (A-Team FC Market)
+=====================================================
+
+NOVITA' (server 1.6.1): il server imposta da solo foto profilo, descrizione, info breve e
+comandi la prima volta che si collega al bot. I passi qui sotto servono solo per farlo a mano.
+L'immagine "Cosa puo' fare questo bot?" (punto 2) va sempre messa con @BotFather.
+
+Apri @BotFather su Telegram, scrivi il comando, scegli il tuo bot e invia il file o il testo.
+
+1) Foto profilo
+   /setuserpic  ->  invia bot-foto-profilo-640.jpg  (come FOTO, non come file)
+   Telegram la ritaglia a cerchio: il disegno e' gia' centrato per starci dentro.
+
+2) Immagine "Cosa puo' fare questo bot?" (si vede nella chat vuota, prima di Avvia)
+   /setdescriptionpic  ->  invia bot-immagine-descrizione-640x360.jpg
+
+3) Descrizione (testo nella chat vuota, max 512 caratteri)
+   /setdescription  ->  incolla:
+
+Ti avviso quando c'è un'occasione su FC27 e aspetto il tuo ok: Compra, Vendi o Ignora con un tap. Prezzi, budget e acquisti li gestisce il tuo server A-Team FC Market. Per collegarti apri il link nella sezione "Notifiche Telegram" della dashboard.
+
+4) Info breve (profilo del bot, max 120 caratteri)
+   /setabouttext  ->  incolla:
+
+Proposte di compravendita FC27 dal tuo server A-Team FC Market: approvi con un tap.
+
+5) Menu comandi
+   /setcommands  ->  incolla (due righe):
+
+start - Collega questa chat al server
+stato - Stato del server, crediti e proposte
+
+Nota: il bot risponde solo alla chat collegata con il codice della dashboard.

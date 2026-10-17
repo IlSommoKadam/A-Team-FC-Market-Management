@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sfondo icona adattiva: navy con alone blu dietro la piastrella -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M0,0H108V108H0Z" android:fillColor="#FF0A0F1A" />
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="54" android:centerY="54" android:gradientRadius="58">
+                <item android:offset="0" android:color="#AA006AFF" />
+                <item android:offset="0.6" android:color="#33006AFF" />
+                <item android:offset="1" android:color="#00006AFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

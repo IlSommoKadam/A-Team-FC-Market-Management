@@ -1,0 +1,8 @@
+# Una carta per riga: "<ea_resource_id> <URL Futbin | futbin_id slug>"
+# ea_resource_id = numero dopo "27-" nell'URL fut.gg, es. /players/231747-kylian-mbappe/27-50563395/
+237067 https://www.futbin.com/27/player/21488/pele
+243014 760 bryan-mbeumo
+230899 778 ademola-lookman
+50563395 22994 kylian-mbappe
+50563395 22995 kylian-mbappe
+50573109 23354 ferran-torres-garcia

@@ -1,0 +1,13 @@
+pass,note,name,revision,category,futbin_id,list_price,trend_pct,trend_7d_pct,ea_average,sales,span_h,sales_per_hour,sold_min,sold_median,sold_max,bids_pct,buy_target,sell_target,profit,roi_pct,profit_per_hour_index,cheapest_hour,cheapest_hour_pct,dearest_hour,dearest_hour_pct,cheapest_day,cheapest_day_pct,dearest_day,dearest_day_pct,slug,version
+True,,Joey Veerman,Destined for Glory,special,23018,23750,13.1,-1.62,23430,410,7.38,55.5,20250,23500,26000,1.7,22250,24250,787,3.54,43678,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,joey-veerman,27
+True,,Lucy Bronze,TOTW,special,22767,20250,3.85,-0.42,20590,450,6.38,70.5,16500,20000,21500,0.7,19000,20750,712,3.75,42720,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,lucy-bronze,27
+True,,Erëleta Memeti,TOTW,special,22775,14000,5.66,-3.81,13980,354,6.43,55.0,11750,14000,15750,2.0,13000,14500,775,5.96,42625,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,ereleta-memeti,27
+True,,Matvey Safonov,TOTW,special,22773,26000,1.96,0.85,27100,414,3.22,128.7,25000,27000,28750,0.5,26000,28000,600,2.31,36000,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,matvey-safonov,27
+True,,Corentin Tolisso,TOTW,special,22962,18000,1.37,-2.74,17780,378,6.0,63.0,10500,18500,20000,3.4,17500,19000,550,3.14,33000,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,corentin-tolisso,27
+True,,Gabriel Teodoro Martinelli Silva,TOTW,special,22782,13750,10.0,-3.67,14250,317,14.48,21.9,10500,12750,14500,4.4,11750,13500,1075,9.15,23542,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,gabriel-teodoro-martinelli-silva,27
+True,,Konstantinos Tzolakis,TOTW,special,23077,12750,0.0,5.0,12620,437,1.42,308.5,10000,13000,14000,1.8,12250,13250,337,2.75,20220,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,konstantinos-tzolakis,27
+True,,Jonathan David,TOTW,special,22968,14750,3.51,-3.21,14550,394,10.47,37.6,12000,14750,16000,1.3,13750,15000,500,3.64,18800,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,jonathan-david,27
+False,,Danny Namaso,TOTW,special,23088,16000,4.92,,16530,485,2.52,192.7,13500,16500,17750,0.0,16000,17000,150,0.94,9000,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,danny-namaso,27
+False,,Carlo Holse,TOTW,special,23390,13250,1.85,,12610,323,11.9,27.1,12000,13250,14250,3.4,12750,13500,75,0.59,2032,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,carlo-holse,27
+False,,Rodrigo Hernández Cascante,Normal,base,13,27500,7.56,,28210,473,2.58,183.1,3000,29000,30250,2.5,28500,29500,-475,-1.67,-28500,03:00,-3.0,16:00,1.8,Fri,-6.1,Wed,9.0,rodrigo-hernandez-cascante,27
+False,,Jakub Kiwior,Destined for Glory,special,23123,20250,0.0,,20520,409,6.2,66.0,20000,20250,20250,2.0,20250,20250,-1012,-5.0,-60720,04:00,-1.5,08:00,1.0,Sat,-2.3,Wed,1.7,jakub-kiwior,27

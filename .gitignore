@@ -1,0 +1,25 @@
+# build e cache
+__pycache__/
+.pytest_cache/
+.cache/
+.gradle/
+build/
+.idea/
+*.log
+
+# binari
+*.exe
+*.apk
+*.zip
+
+# segreti e dati locali: mai pubblicare
+data/
+android/keystore/
+android/keystore.properties
+android/local.properties
+*.jks
+*.keystore
+dominio.txt
+porta*.txt
+duckdns_token.txt
+.claude/

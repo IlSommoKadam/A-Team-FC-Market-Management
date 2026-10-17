@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Immagine "Cosa può fare questo bot?" (BotFather /setdescriptionpic, 640x360):
+     sfondo del FreshPack + logo (logo.svg) + pulsanti BUY/SELL come nella tavola badge.
+     Si esporta in PNG con lo script di export (Chrome headless). -->
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:640px;height:360px;overflow:hidden;background:#0A0F1A}
+.wrap{position:relative;width:640px;height:360px;background:url(background.svg) center/cover}
+.logo{position:absolute;left:40px;top:40px;width:560px}
+.row{position:absolute;left:0;right:0;top:232px;display:flex;justify-content:center;gap:14px;
+  font:800 17px/1 Arial,Helvetica,sans-serif;letter-spacing:.06em}
+.b{padding:10px 22px;border-radius:9px;color:#fff;border:1.5px solid}
+.buy{background:linear-gradient(#22c55e,#15803d);border-color:#4ade80}
+.sell{background:linear-gradient(#ef4444,#b91c1c);border-color:#f87171}
+.watch{background:#0A0F1A;border-color:#C0CBD8}
+.profit{background:linear-gradient(#2f8bff,#006AFF);border-color:#00E5FF}
+.cap{position:absolute;left:0;right:0;top:296px;text-align:center;color:#C0CBD8;font:15px Arial,Helvetica,sans-serif}
+</style></head><body><div class="wrap">
+<img class="logo" src="logo.svg" alt="">
+<div class="row"><span class="b buy">BUY</span><span class="b sell">SELL</span><span class="b watch">WATCH</span><span class="b profit">PROFIT</span></div>
+<div class="cap">Proposte di compravendita FC27: approvi con un tap.</div>
+</div></body></html>

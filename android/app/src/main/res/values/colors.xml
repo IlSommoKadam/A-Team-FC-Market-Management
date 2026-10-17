@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Palette del FreshPack A-Team FC Market (design/freshpack): navy, blu elettrico/ciano, argento.
+     Stessi colori della dashboard (server/static/index.html) -->
+<resources>
+    <color name="bg">#FF0A0F1A</color>
+    <color name="bg_top">#FF102C48</color>
+    <color name="header">#FF102C48</color>
+    <color name="card">#D90D1E32</color>
+    <color name="line">#21A0BEE6</color>
+    <color name="fg">#FFEEF4FB</color>
+    <color name="muted">#FF8FA3BB</color>
+    <color name="silver">#FFC0CBD8</color>
+    <color name="accent">#FF006AFF</color>
+    <color name="accent_light">#FF00E5FF</color>
+    <color name="on_accent">#FFFFFFFF</color>
+    <color name="buy">#FF16A34A</color>
+    <color name="ok">#FF34D399</color>
+    <color name="bad">#FFF87171</color>
+    <color name="chip">#17FFFFFF</color>
+</resources>

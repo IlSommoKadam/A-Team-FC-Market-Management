@@ -13,13 +13,13 @@ android {
         applicationId = "it.ateam.fcmarket"
         minSdk = 26
         targetSdk = 35
-        versionCode = 66
-        versionName = "1.8.58"
+        versionCode = 170
+        versionName = "1.9.62"
     }
 
     // Chiave di rilascio dedicata (dalla 1.6.1; prima era la chiave di debug, che Play Protect segnala).
     // keystore.properties e keystore/ restano solo in locale: non pubblicarli e tenerne una copia di sicurezza,
-    // senza la stessa chiave le app installate non accettano piÃƒÆ’Ã‚Â¹ gli aggiornamenti.
+    // senza la stessa chiave le app installate non accettano più gli aggiornamenti.
     val keystoreProps = Properties().apply {
         val f = rootProject.file("keystore.properties")
         if (f.exists()) f.inputStream().use { load(it) }
@@ -60,6 +60,11 @@ android {
     }
 }
 
+dependencies {
+    // la scheda Club ha centinaia di carte: senza lista virtuale, disegnarle tutte blocca l'app
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
+}
+
 // Pubblica APK + JSON versione nella cartella Share sincronizzata con Mega (come Vespera Control).
 val apkShareDir = file("C:/WORK/ESA/Share/pub/Pubblici")
 
@@ -85,6 +90,9 @@ tasks.register<Copy>("publishReleaseApkToShare") {
         File(apkShareDir, "ATeamFCMarket.apk").copyTo(File(dist, "ATeamFCMarket.apk"), overwrite = true)
         // e nel kit per l'installazione manuale (cartella Mega A-Team FC Market\APK)
         File(apkShareDir, "ATeamFCMarket.apk").copyTo(File(apkShareDir, "A-Team FC Market/APK/ATeamFCMarket.apk"), overwrite = true)
+        // avviso Telegram della nuova versione (tramite il server remoto, vedi server/notify_release.py)
+        val notifier = rootProject.file("../server/notify_release.py").absolutePath
+        ProcessBuilder("py", "-3", notifier, "app", publishedVersion.toString()).inheritIO().start().waitFor()
     }
 }
 

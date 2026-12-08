@@ -23,5 +23,10 @@
 	tls {
 		dns duckdns {$DUCKDNS_TOKEN}
 	}
-	reverse_proxy 127.0.0.1:8765
+	# durante il riavvio per aggiornamento il server non ascolta per qualche secondo:
+	# Caddy riprova invece di rispondere subito 502
+	reverse_proxy 127.0.0.1:8765 {
+		lb_try_duration 30s
+		lb_try_interval 500ms
+	}
 }

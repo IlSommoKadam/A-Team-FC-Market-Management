@@ -10,7 +10,7 @@ Solo libreria standard.
 """
 import time
 
-MAX_MEASURED = 20.0  # %/giorno: oltre e' rumore (pochi punti, picchi)
+MAX_MEASURED = 10.0  # %/giorno: oltre e' rumore (pochi punti, picchi); con 20 il max acquisto crollava del 20%
 
 
 def wl_phase(t=None):
@@ -54,7 +54,7 @@ def expected_pct_day(measured, base_drift, t=None, calendar=True):
     return round(prior + (m - prior) / 2, 2)  # sale: ottimismo dimezzato
 
 
-def trend_pct_day(points, min_points=3, min_span_h=3):
+def trend_pct_day(points, min_points=3, min_span_h=12):
     """Pendenza %/giorno (regressione lineare) di [[ts, prezzo], ...]; None se i dati non bastano."""
     pts = [(float(t), float(p)) for t, p in points if p]
     if len(pts) < min_points:

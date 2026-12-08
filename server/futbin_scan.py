@@ -9,8 +9,8 @@ Obiettivo: pochi scambi con profitto assoluto alto, dentro il budget.
 4. ora e giorno migliori: timing personalizzato dalle vendite della carta + Market timing del Data Hub.
 
 Ricerche specifiche: la lista parte sempre dalle carte aggiornate di recente, con i filtri di Futbin.
-- market-player-list (60 carte a pagina) accetta prezzo, ruolo, versione, campionato, nazione e club;
-- /27/players (30 a pagina, stesso ordine "aggiornate di recente") accetta in piu' overall, PlayStyle,
+- market-player-list (storicamente 60 carte a pagina, oggi spesso meno) accetta prezzo, ruolo, versione, campionato, nazione e club;
+- /27/players (storicamente 30 a pagina, stesso ordine "aggiornate di recente") accetta in piu' overall, PlayStyle,
   PlayStyle+, ruoli EA e piede, e mostra skill, piede debole e statistiche, filtrate qui;
 - nome giocatore: /players/search (tutte le versioni della carta con quel nome).
 
@@ -50,6 +50,10 @@ LONDON = ZoneInfo("Europe/London")
 ROW_RE = re.compile(r'<tr class="player-row.*?</tr>', re.S)
 PLAYER_LINK_RE = re.compile(r'href="/(\d+)/player/(\d+)/([^"]+)" class="table-player-name">([^<]+)</a>')
 REVISION_RE = re.compile(r'table-player-revision[^"]*">([^<]+)<')
+# pagina giocatore: la versione e' solo nei dati strutturati (JSON-LD)
+PAGE_PROMO_RE = re.compile(r'"name":"Promo Program","value":"([^"]+)"')
+PAGE_CARD_TYPE_RE = re.compile(r'"name":"Card Type","value":"([^"]+)"')
+BASE_CARD_TYPES = {"gold", "silver", "bronze"}
 CELL_RE = r'<td class="table-{name} no-wrap platform-{platform}-only">\s*(.*?)</td>'
 SALES_TABLE_RE = re.compile(r'<table class="auctions-table">.*?<tbody[^>]*>(.*?)</tbody>', re.S)
 SALES_ROW_RE = re.compile(r"<tr>(.*?)</tr>", re.S)
@@ -134,7 +138,13 @@ EASYSBC_LIST = "https://api-fc" + VERSION + ".easysbc.io/players?v2&page={page}&
 EXTRA_FILTER_KEYS = {"min_price", "max_price", "min_profit", "min_sales_per_hour", "top", "rating_min",
                      "rating_max", "positions", "pos_type", "leagues", "nations", "clubs"}
 EXTRA_MAX_PAGES = 6  # 24 carte a pagina
+MAX_TOP = 300  # carte analizzate al massimo: una richiesta Futbin ciascuna (3 s), ~15 minuti
+MAX_POOL = 3000  # candidate raccolte al massimo dall'estensione (10x di 300)
 MAX_PS_EITHER = 3  # PlayStyle "base o +": ognuno raddoppia le liste da leggere
+# "pagina piena" per decidere se esistono altre pagine: soglia bassa perche' Futbin non garantisce
+# sempre 60/30 righe (layout/filtri). Con soglia 60 una pagina da ~46 carte chiudeva la lista troppo presto.
+MARKET_PAGE_FULL = 20
+PLAYERS_PAGE_FULL = 15
 
 
 class Fetcher:
@@ -291,7 +301,10 @@ def list_query(filters, platform, min_price, max_price, page):
         q["roles"] = ",".join(r + filters.get("role_level", "") for r in filters["roles"])
     if filters.get("foot"):
         q["foot"] = filters["foot"]
-    q.update(sort=f"{platform}_updated", order="desc", page=page)
+    sort = (filters or {}).get("scout_sort") or "updated"  # updated | trend (CLI Futbin)
+    if sort not in ("updated", "trend", "price", "ea_average"):
+        sort = "updated"
+    q.update(sort=f"{platform}_{sort}", order="desc", page=page)
     path = "players" if uses_players_page(filters) else "market-player-list"
     return f"/{VERSION}/{path}?" + urllib.parse.urlencode(q, safe=",")
 
@@ -368,7 +381,8 @@ def market_list(f, platform, min_price, max_price, page, filters=None):
     cards, more, seen = [], False, set()
     for variant in playstyle_variants(filters or {}):
         rows = _market_page(f, platform, min_price, max_price, page, variant)
-        more = more or len(rows) >= (30 if uses_players_page(variant) else 60)
+        full = PLAYERS_PAGE_FULL if uses_players_page(variant) else MARKET_PAGE_FULL
+        more = more or len(rows) >= full
         for c in rows:
             if c["futbin_id"] not in seen:
                 seen.add(c["futbin_id"])
@@ -448,6 +462,52 @@ def sales(f, card, platform):
     return out
 
 
+def dip_prices(median, dip_pct, min_profit):
+    """Prezzo d'acquisto e di vendita del rimbalzo, già sul passo EA.
+
+    Si compra al ribasso di dip_pct sotto la mediana, ma mai a un prezzo che dopo la tassa
+    renda meno di min_profit: se quel ribasso non basta, il massimo d'acquisto scende finché
+    il profitto c'è. Ritorna (buy, sell, profit)."""
+    sell = round_down(median)
+    if sell <= 0:
+        return 0, 0, 0
+    buy = round_down(sell * (1 - float(dip_pct) / 100))
+    cap = int(sell * (1 - EA_TAX)) - int(min_profit)
+    if cap > 0:
+        buy = min(buy, round_down(cap))
+    profit = int(sell * (1 - EA_TAX)) - buy
+    return buy, sell, profit
+
+
+def dip_plan(median, list_price, sales_per_hour, trend_7d=None, *, dip_pct=8, min_profit=1200,
+             min_sph=8, max_drop=10):
+    """Rimbalzo: carta liquida, prezzo live vicino alla mediana delle vendite, profitto netto
+    almeno min_profit comprando sotto la mediana e rivendendo alla mediana.
+
+    Ritorna {ok, buy, sell, profit, reason}. ok è falso se manca il prezzo, la carta è poco
+    scambiata, il vivo è lontano dalla mediana (estinta o altro mercato) o il trend 7 giorni
+    è già un crollo. Il 6% su una mediana da 50.000 non copre min_profit 1200: il buy che
+    esce è più basso del 6%, così non si paga quel prezzo."""
+    if not median or not list_price or median <= 0 or list_price <= 0:
+        return {"ok": False, "buy": 0, "sell": 0, "profit": 0, "reason": "prezzo mancante"}
+    sph = float(sales_per_hour or 0)
+    if sph < min_sph:
+        return {"ok": False, "buy": 0, "sell": 0, "profit": 0,
+                "reason": f"vendite/ora {sph:g} sotto {min_sph:g}"}
+    ratio = list_price / median
+    if ratio < 0.75 or ratio > 1.35:
+        return {"ok": False, "buy": 0, "sell": 0, "profit": 0,
+                "reason": "prezzo live lontano dalla mediana"}
+    if trend_7d is not None and float(trend_7d) < -float(max_drop):
+        return {"ok": False, "buy": 0, "sell": 0, "profit": 0,
+                "reason": f"trend {trend_7d}% sotto -{max_drop:g}%"}
+    buy, sell, profit = dip_prices(median, dip_pct, min_profit)
+    if buy <= 0 or profit < min_profit:
+        return {"ok": False, "buy": buy, "sell": sell, "profit": profit,
+                "reason": f"profitto {profit} sotto {min_profit}"}
+    return {"ok": True, "buy": buy, "sell": sell, "profit": profit, "reason": "rimbalzo"}
+
+
 def analyse(sold, buy_q, sell_q):
     if len(sold) < 5:
         return None
@@ -474,11 +534,175 @@ def analyse(sold, buy_q, sell_q):
     }
 
 
+def cap_sales_7d(stats, history_h):
+    """Carta uscita da meno di 7 giorni: gli scambi "in 7 giorni" sono quelli delle ore di storico,
+    non il ritmo orario moltiplicato per una settimana che la carta non ha."""
+    history_h = float(history_h or 0)
+    if 0 < history_h < 7 * 24 and stats.get("sales_7d") is not None:
+        stats["sales_7d"] = min(stats["sales_7d"], round(stats["sales_per_hour"] * history_h))
+        stats["sales_7d_h"] = round(history_h)
+    return stats
+
+
 def gain_score(r):
     """Guadagno probabile: profitto a scambio x scambi/ora dell'ultima settimana (tetto 60/h,
     oltre non si riesce comunque a comprare di piu'). Ordina i risultati della ricerca."""
-    per_hour = min((r.get("sales_7d") or 0) / (7 * 24), 60)
+    per_hour = min((r.get("sales_7d") or 0) / (r.get("sales_7d_h") or 7 * 24), 60)
     return int(r.get("profit", 0) * per_hour)
+
+
+def movers_score(r):
+    """Ordine scout movers: privilegia profitto/ROI, non la liquidita' (altrimenti le illiquide finiscono in fondo)."""
+    profit = int(r.get("profit") or 0)
+    roi = float(r.get("roi_pct") or 0)
+    return (profit, roi)
+
+
+SCOUT_MODES = ("liquid", "movers", "popular", "trending", "momentum")
+SCOUT_LIST_MODES = frozenset({"popular", "trending", "momentum"})  # liste dedicate, non market-player-list
+
+
+def resolve_scout_mode(scout_mode, filters):
+    """Sceglie la sorgente di discovery (non e' una finestra oraria fissa).
+
+    liquid/movers = lista mercato Futbin (updated/trend). popular = Futbin /popular.
+    trending = fut.gg pageviews. momentum = fut.gg momentum prezzo 24h.
+    Con filtri /players, movers non e' affidabile: fallback a liquid.
+    """
+    mode = (scout_mode or "liquid").strip().lower()
+    if mode not in SCOUT_MODES:
+        mode = "liquid"
+    if mode == "movers" and uses_players_page(filters or {}):
+        return "liquid", "movers non disponibile con questi filtri (pagina /players): uso liquide"
+    return mode, ""
+
+
+def parse_futbin_price_token(raw):
+    """'45.5K' / '1.2M' / '12,000' -> int o None."""
+    if raw is None:
+        return None
+    text = str(raw).strip().replace(",", "").replace(" ", "")
+    if not text:
+        return None
+    try:
+        if text[-1] in "Kk":
+            return int(float(text[:-1]) * 1000)
+        if text[-1] in "Mm":
+            return int(float(text[:-1]) * 1_000_000)
+        return int(float(text))
+    except ValueError:
+        return None
+
+
+def futbin_popular(f):
+    """Carte dalla pagina Popular Futbin (~250), con prezzo console se presente."""
+    page_html = f.get(f"/{VERSION}/popular")
+    out, seen = [], set()
+    for part in re.split(r'class="playercard-wrapper"', page_html)[1:]:
+        m = re.search(r'href="/' + VERSION + r'/player/(\d+)/([^"]+)"', part)
+        if not m:
+            continue
+        fid = int(m.group(1))
+        if fid in seen:
+            continue
+        seen.add(fid)
+        slug = m.group(2)
+        pm = re.search(
+            r'platform-ps-only[^>]*>.*?class="price-segment">\s*([^<]+)',
+            part, re.S,
+        )
+        if not pm:
+            pm = re.search(
+                r'platform-price-wrapper-small platform-ps-only[^>]*>\s*([^<]+)',
+                part, re.S,
+            )
+        price = parse_futbin_price_token(pm.group(1) if pm else None)
+        out.append({
+            "futbin_id": fid, "slug": slug, "name": slug.replace("-", " "),
+            "revision": "Normal", "list_price": price or 0, "source": "futbin_popular",
+        })
+    return out
+
+
+def _enrich_futgg_list_price(card):
+    """Se la lista fut.gg non ha prezzo, prova il blob CDN (una volta sola in cache)."""
+    if card.get("list_price"):
+        return card
+    ea = card.get("ea_id")
+    if not ea:
+        return card
+    try:
+        import site_prices
+        price, info = site_prices.futgg_price(ea)
+        if price and not (info or {}).get("isExtinct"):
+            card = {**card, "list_price": int(price)}
+    except (RuntimeError, ValueError, TypeError, OSError):
+        pass
+    return card
+
+
+def scout_list_fill(f, scout_mode, min_price, max_price, need, filters, progress=lambda msg: None,
+                    pool_info=None):
+    """Candidate da Popular / Trending / Momentum nella fascia, poi le ``need`` migliori.
+
+    Se in fascia ce ne sono piu' di ``need`` (es. Popular 250, analisi 100), si tengono le migliori
+    nell'ordine della sorgente (Popular/Trending = ranking sito; Momentum = momentum %).
+    """
+    out, seen = [], set()
+    filters = filters or {}
+    # raccogli piu' del bisogno prima di tagliare: cosi' "i migliori N" non sono un taglio precoce
+    pool_cap = max(need * 3, 250)
+
+    def accept(card):
+        key = card.get("ea_id") or card.get("futbin_id")
+        if key is None or key in seen:
+            return False
+        if not card.get("list_price") or not (min_price <= card["list_price"] <= max_price):
+            return False
+        if filters.get("rating_min") and (card.get("rating") or 0) < filters["rating_min"]:
+            return False
+        if filters.get("rating_max") and (card.get("rating") or 99) > filters["rating_max"]:
+            return False
+        if filters.get("positions") and card.get("position") and card["position"] not in filters["positions"]:
+            return False
+        if not matches_local(card, filters):
+            return False
+        seen.add(key)
+        out.append(card)
+        return True
+
+    if scout_mode == "popular":
+        progress(f"Lista Popular Futbin {min_price}-{max_price}")
+        for c in futbin_popular(f):
+            accept(c)  # tutta la pagina (~250), poi si taglia alle need migliori
+    else:
+        # trending / momentum: pagine fino a pool_cap in fascia o lista esaurita
+        max_pages = 25
+        for page in range(1, max_pages + 1):
+            progress(f"Lista {'Trending' if scout_mode == 'trending' else 'Momentum'} fut.gg "
+                     f"{min_price}-{max_price}, pagina {page}")
+            try:
+                if scout_mode == "trending":
+                    rows, more = futgg_prices.trending_players(page=page)
+                else:
+                    rows, more = futgg_prices.momentum_players(hours=24, page=page)
+            except RuntimeError as e:
+                if "annullata" in str(e):
+                    raise
+                break
+            for c in rows:
+                accept(_enrich_futgg_list_price(c))
+            if len(out) >= pool_cap or not more:
+                break
+
+    if scout_mode == "momentum":
+        out.sort(key=lambda c: (c.get("momentum_pct") or 0), reverse=True)
+    # popular/trending: ordine gia' dal sito (piu' viste / piu' popolari per primi)
+    if pool_info is not None:
+        pool_info["scout_pool"] = len(out)
+    # pool intero (fino a pool_cap): l'analisi prende le ``need`` utili
+    # (salta quelle sopra budget senza bruciare lo slot)
+    return out[:pool_cap]
 
 
 def _series_on_page(page_html, platform):
@@ -526,18 +750,118 @@ def ea_id_from_page(page_html):
     return int(m.group(1)) if m else None
 
 
-def player_details(f, card, platform):
-    """ID EA (definitionId), valutazione e trend 7 giorni dalla pagina giocatore."""
+_card_ids = {}  # (ID dalla pagina, overall, versione) -> ID carta: fut.gg una volta sola per carta
+
+
+def card_ea_id(ea_id, name, rating=None, revision=""):
+    """ID EA della carta (definitionId, quello che cerca la Web App). Sulle carte base la pagina Futbin da'
+    l'ID del giocatore (es. Barcola 264652 invece di 50596300), che EA, fut.gg ed EasySBC non trovano: si
+    cerca su fut.gg per nome la carta di quel giocatore con lo stesso overall. fut.gg giu' o nessuna carta
+    che corrisponde: resta l'ID di Futbin."""
+    name = (name or "").strip()
+    if not name:
+        return ea_id
+    key = (ea_id, rating, (revision or "").strip().lower())
+    if key in _card_ids:
+        return _card_ids[key]
+    try:
+        cards = futgg_prices.search_by_name(name)
+    except Exception as e:
+        print("ID carta fut.gg", name, e, flush=True)
+        return ea_id
+    if ea_id and any(c["ea_id"] == ea_id for c in cards):
+        pick = ea_id  # e' gia' l'ID di una carta
+    else:
+        mine = [c for c in cards if (not ea_id or c["asset_id"] == ea_id) and (not rating or c["rating"] == rating)]
+        rev = key[2]
+        base = rev in ("", "normal", "rare", "non rare", "non-rare", "common")
+        same = [c for c in mine if c["rarity"].lower() == rev or (base and c["rarity"].lower() in ("rare", "common"))]
+        pick = (same or mine or [{"ea_id": ea_id}])[0]["ea_id"]
+    _card_ids[key] = pick
+    return pick
+
+
+def card_ea_id_from_page(page_html, name, rating=None, revision=""):
+    """ID EA della carta dalla pagina Futbin: le speciali lo mostrano (p<resourceId>), le base vanno verificate."""
+    ea_id = ea_id_from_page(page_html)
+    if not ea_id or SPECIAL_CARD_IMG_RE.search(page_html):
+        return ea_id
+    return card_ea_id(ea_id, name, rating, revision or revision_from_page(page_html))
+
+
+def revision_from_page(page_html):
+    """Versione scritta nella pagina (Holo TOTW, Team of the Week, …). Vuota se la pagina non la mostra
+    o se e' una carta base (Card Type oro/argento/bronzo): resta la versione della lista."""
+    m = REVISION_RE.search(page_html or "") or PAGE_PROMO_RE.search(page_html or "")
+    if not m:
+        m = PAGE_CARD_TYPE_RE.search(page_html or "")
+        if m and m.group(1).strip().lower() in BASE_CARD_TYPES:
+            return ""
+    return html.unescape(m.group(1)).strip() if m else ""
+
+
+def player_details(f, card, platform, trend_hours=12):
+    """ID EA, valutazione, versione e metriche di stabilità dalla pagina giocatore."""
     page_html = f.get(f"/{VERSION}/player/{card['futbin_id']}/{card_slug(card)}")
     rating = RATING_RE.search(page_html)
     daily = {}
+    hourly = []
     for gran, pts in _series_on_page(page_html, platform):
-        if gran != "daily":
-            continue
-        daily.update({t * 1000: p for t, p in pts})
-    return {"ea_id": ea_id_from_page(page_html),
-            "rating": int(rating.group(1)) if rating else None,
-            "trend_7d_pct": trend_7d(daily)}
+        if gran == "daily":
+            daily.update({t * 1000: p for t, p in pts})
+        elif gran == "hourly" and len(pts) > len(hourly):
+            hourly = pts
+    rev = revision_from_page(page_html)
+    series = hourly or sorted([t // 1000, p] for t, p in daily.items())
+    series_span_h = ((series[-1][0] - series[0][0]) / 3600 if len(series) >= 2 else 0.0)
+    rating = int(rating.group(1)) if rating else None
+    name = card.get("name") or (card_slug(card).replace("-", " ") if card_slug(card) != "x" else "")
+    out = {"ea_id": card_ea_id_from_page(page_html, name, rating, rev or card.get("revision") or ""),
+           "rating": rating,
+           "trend_7d_pct": trend_7d(daily),
+           "daily_span_h": round(daily_span_h(daily), 1),
+           "market_history_h": round(max(daily_span_h(daily), series_span_h), 1),
+           "trend_12h_pct": recent_trend_pct(series, 12),
+           "trend_12h_span_h": round(min(series_span_h, 12), 1),
+           "trend_recent_pct": recent_trend_pct(series, trend_hours),
+           "trend_recent_window_h": trend_hours}
+    if rev:
+        out["revision"] = rev
+    return out
+
+
+def daily_span_h(daily):
+    """Ore fra il primo e l'ultimo prezzo giornaliero. Meno di due punti: la carta non ha uno storico."""
+    if not daily or len(daily) < 2:
+        return 0.0
+    return (max(daily) - min(daily)) / 3_600_000
+
+
+def has_daily_history(span_h, hours=24):
+    """Vero se il grafico giornaliero copre almeno un giorno. Le ultime aste non bastano:
+    una speciale appena uscita può stamparne ottanta in un pomeriggio."""
+    return float(span_h or 0) >= hours
+
+
+def recent_trend_pct(points, hours=12):
+    """Variazione robusta tra inizio e fine finestra: mediane dei primi/ultimi campioni.
+    Richiede almeno l'80% della finestra per non scambiare un movimento di pochi minuti per un trend."""
+    pts = sorted((float(t), int(p)) for t, p in (points or []) if t and p)
+    if len(pts) < 3:
+        return None
+    end = pts[-1][0]
+    window = [(t, p) for t, p in pts if t >= end - hours * 3600]
+    if len(window) < 3 or window[-1][0] - window[0][0] < hours * 3600 * 0.8:
+        return None
+    n = max(1, min(3, len(window) // 3))
+    first = statistics.median(p for _, p in window[:n])
+    last = statistics.median(p for _, p in window[-n:])
+    return round((last - first) / first * 100, 2) if first else None
+
+
+def is_holographic(revision):
+    """Holo TOTW e le altre olografiche: il nome di oggi delle speciali da speculazione."""
+    return "holo" in (revision or "").lower()
 
 
 def trend_7d(daily):
@@ -642,7 +966,8 @@ def name_key(name):
 
 
 def extra_sources_ok(filters, platform):
-    return platform == "ps" and set(filters) <= EXTRA_FILTER_KEYS
+    # scout_sort e' interno (ordinamento della lista Futbin), non un filtro della ricerca
+    return platform == "ps" and set(filters) - {"scout_sort"} <= EXTRA_FILTER_KEYS
 
 
 def easysbc_list(f, min_price, max_price, page, filters=None):
@@ -742,20 +1067,91 @@ def pct_it(frac):
     return f"{round(frac * 100, 2):g}".replace(".", ",") + "%"
 
 
-def base_profit(min_profit, roi_top, roi_base):
-    """Profitto minimo BASE: quello TOP scalato come i rendimenti (4.000 con TOP 10% e BASE 5% -> 2.000).
-    Al prezzo minimo della ricerca (profitto TOP / TOP) e' esattamente il rendimento BASE."""
-    return int(min_profit * min(roi_base, roi_top) / roi_top) if roi_top else min_profit
+# rendimento netto minimo per fascia di prezzo d'acquisto: (fino a questo prezzo, rendimento), l'ultima senza tetto.
+# Le carte care si muovono meno in percentuale: il 10% chiesto a una da 500k la escluderebbe quasi sempre
+DEFAULT_ROI_BANDS = ((100_000, 0.10), (500_000, 0.075), (None, 0.05))
 
 
-def scan_summary(info, filters, min_profit, max_roi_guess, top, roi_base=0.05):
+def roi_band(price, bands=DEFAULT_ROI_BANDS):
+    """(rendimento minimo, descrizione) della fascia in cui cade il prezzo d'acquisto."""
+    lower = 0
+    for upper, roi in bands:
+        if upper is None or price <= upper:
+            where = (f"oltre {coins_it(lower)}" if upper is None else
+                     f"fino a {coins_it(upper)}" if not lower else f"da {coins_it(lower)} a {coins_it(upper)}")
+            return roi, where
+        lower = max(lower, upper)
+    return bands[-1][1], f"oltre {coins_it(lower)}"
+
+
+def required_profit(price, min_profit, bands=DEFAULT_ROI_BANDS):
+    """Profitto netto minimo di una carta a questo prezzo: il minimo assoluto o il rendimento della sua fascia."""
+    return max(int(min_profit), int(price * roi_band(price, bands)[0]))
+
+
+def floor_price(min_profit, bands=DEFAULT_ROI_BANDS):
+    """Prezzo da cui parte la ricerca: sotto, per arrivare al profitto minimo servirebbe piu' del rendimento
+    della fascia (5.000 con il 10% fino a 100.000 -> 50.000)."""
+    lower = 0
+    for upper, roi in bands:
+        price = max(lower, min_profit / roi) if roi else lower
+        if upper is None or price <= upper:
+            return int(price)
+        lower = max(lower, upper)
+    return int(lower)
+
+
+def bands_text(bands):
+    """'10% fino a 100.000, 7,5% da 100.000 a 500.000, 5% oltre 500.000'."""
+    out, lower = [], 0
+    for upper, roi in bands:
+        if upper is not None and upper <= lower:
+            continue  # fascia vuota (tetto non sopra quello precedente)
+        out.append(f"{pct_it(roi)} {roi_band(upper if upper is not None else lower + 1, bands)[1]}")
+        if upper is None:
+            break
+        lower = upper
+    return ", ".join(out)
+
+
+def out_of_params(profit, roi_pct, price, min_profit, bands=DEFAULT_ROI_BANDS):
+    """Perche' una carta e' fuori parametri ("" se ci sta): profitto minimo e rendimento della sua fascia."""
+    if profit < min_profit:
+        return f"profitto {coins_it(profit)} sotto il minimo {coins_it(min_profit)}"
+    roi, where = roi_band(price, bands)
+    if (roi_pct or 0) < roi * 100:
+        return f"rendimento {roi_pct}% sotto il {pct_it(roi)} della fascia {where}"
+    return ""
+
+
+def scan_summary(info, filters, min_profit, roi_bands, top):
     """Una riga per app e dashboard: fascia di prezzo usata (e perche') e quante carte ha trovato ogni fonte."""
-    parts = [f"Profitto minimo TOP {coins_it(min_profit)} ({pct_it(max_roi_guess)}), "
-             f"BASE {coins_it(base_profit(min_profit, max_roi_guess, roi_base))} ({pct_it(roi_base)})"]
+    parts = [f"Profitto minimo {coins_it(min_profit)}, rendimento minimo {bands_text(roi_bands)}"]
+    mode = info.get("scout_mode") or "liquid"
+    scout_labels = {
+        "liquid": "Scout: liquide (prezzo Futbin aggiornato di recente; non ultime N ore)",
+        "movers": "Scout: picchi Futbin (trend; non e' una finestra oraria fissa)",
+        "popular": "Scout: Popular Futbin (interesse sul sito, non vendite/ora)",
+        "trending": "Scout: Trending fut.gg (pageviews, non vendite/ora)",
+        "momentum": "Scout: Momentum fut.gg (prezzo in movimento 24h)",
+    }
+    parts.append(scout_labels.get(mode, scout_labels["liquid"]))
+    if mode in ("movers", "popular", "trending", "momentum") and info.get("min_sales_per_hour") is not None:
+        parts.append(f"vendite/ora min {info['min_sales_per_hour']:g}")
+    # es. Popular 180 in fascia → fino a scan_top in analisi (le migliori; sopra budget saltate)
+    if info.get("scout_pool") and info["scout_pool"] > top:
+        parts.append(f"in fascia {info['scout_pool']}: analisi delle {top} migliori")
+    if info.get("skipped_budget"):
+        parts.append(f"{info['skipped_budget']} saltate (sopra budget/max acquisto)")
+    if info.get("skipped_seen"):
+        parts.append(f"{info['skipped_seen']} gia' analizzate nei giri precedenti")
+    if info.get("scout_note"):
+        parts.append(info["scout_note"])
     if info.get("source") != "name":
         why = []
         if not filters.get("min_price") and info["min_price"] > 1_000:
-            why.append(f"minimo = profitto TOP {coins_it(min_profit)} ÷ {pct_it(max_roi_guess)}")
+            why.append(f"minimo = profitto minimo {coins_it(min_profit)} ÷ "
+                       f"{pct_it(roi_band(info['min_price'], roi_bands)[0])}")
         if info.get("max_by") == "single":
             why.append("massimo = max singolo acquisto")
         elif info.get("max_by") == "total":
@@ -764,11 +1160,20 @@ def scan_summary(info, filters, min_profit, max_roi_guess, top, roi_base=0.05):
                      + (f" ({', '.join(why)})" if why else ""))
     if "candidates" in info:
         n, extra = info["candidates"], info.get("extra_candidates")
+        top = info.get("pool") or top
         found = f"{n} carte trovate su {top} cercate"
         if extra is not None:
             found += f": {n - extra} Futbin + {extra} EasySBC"
         elif info.get("source") != "name" and n < top:
             found += ": solo Futbin (EasySBC non usato con questi filtri o piattaforma)"
+        if info.get("widen_min"):
+            found += (f" (fascia allargata da {coins_it(info['widen_min'])} per avvicinare "
+                      f"le {top} cercate)")
+        if info.get("list_end") and n < top:
+            found += f" (Futbin ha solo {info['list_end']} carte in questa fascia: allargala per averne di piu')"
+        elif info.get("page_cap") and n < top:
+            found += (f" (tetto pagine lista raggiunto ({info['page_cap']}): "
+                      f"Futbin ne avrebbe ancora)")
         parts.append(found)
     if info.get("extra_error"):
         parts.append(f"EasySBC non raggiungibile: {info['extra_error']}")
@@ -791,24 +1196,35 @@ def apply_drift(r, drift_pct_day, calendar=True, hold_hours=24):
 
 
 def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_per_hour=5.0,
-         max_drop_7d=10.0, max_roi_guess=0.10, pages=2, top=20, delay=3.0,
+         max_drop_7d=10.0, roi_bands=DEFAULT_ROI_BANDS, pages=2, top=20, delay=3.0,
          progress=lambda msg: None, cancel=None, filters=None, drift_pct_day=0.0, calendar=True,
-         hold_hours=24, roi_base=0.05, max_buy=0):
+         hold_hours=24, max_buy=0, scout_mode="liquid",
+         entry_min_history_h=0, entry_trend_window_h=12, entry_max_drop_pct=2.0, pool=0, exclude=()):
     """Ritorna (risultati ordinati per guadagno probabile, info). Ogni risultato con 'ok' True supera tutti i filtri.
 
-    La fascia di prezzo parte da min_profit / max_roi_guess (rendimento TOP): sotto quel prezzo è
-    irrealistico guadagnare min_profit con un solo scambio. Rendimento netto sotto roi_base (BASE):
-    fuori parametri; ogni risultato ha tier "TOP", "BASE" o "". Una ricerca specifica (filters) puo' fissare fascia,
+    Una sola soglia: profitto netto almeno min_profit e rendimento netto almeno quello della fascia di prezzo
+    d'acquisto (roi_bands). La fascia di prezzo della ricerca parte da floor_price: sotto è irrealistico
+    guadagnare min_profit con un solo scambio. Una ricerca specifica (filters) puo' fissare fascia,
     profitto minimo, vendite/ora minime e numero di carte analizzate.
 
     I prezzi tendono a scendere: il prezzo di rivendita viene abbassato del calo atteso nelle
-    hold_hours ore tra acquisto e vendita (market_drift, con calendario Weekend League e trend 7 giorni)."""
+    hold_hours ore tra acquisto e vendita (market_drift, con calendario Weekend League e trend 7 giorni).
+
+    Estensione (ricerca generale senza esito): pool = candidate da raccogliere (es. 2x = 200), exclude = carte
+    (futbin_id) gia' analizzate dai giri precedenti, che si saltano senza richieste: si analizzano le ``top`` dopo."""
     filters = clean_filters(filters)
-    min_profit = filters.get("min_profit", min_profit)  # profitto minimo TOP
-    roi_base = min(roi_base, max_roi_guess)
-    min_profit_base = base_profit(min_profit, max_roi_guess, roi_base)
+    min_profit = filters.get("min_profit", min_profit)
+    sales_from_filter = "min_sales_per_hour" in filters
     min_sales_per_hour = filters.get("min_sales_per_hour", min_sales_per_hour)
-    top = min(filters.get("top", top), 100)
+    top = min(filters.get("top", top), MAX_TOP)
+    exclude = set(exclude or ())
+    want = max(top, min(int(pool or 0), MAX_POOL))  # candidate da raccogliere (top, o top x estensione)
+    scout_mode, scout_note = resolve_scout_mode(scout_mode, filters)
+    # movers: lista Futbin per trend (picchi); popular/trending/momentum: liste dedicate
+    filters = {**filters, "scout_sort": "trend" if scout_mode == "movers" else "updated"}
+    if scout_mode in ("movers", "popular", "trending", "momentum") and not sales_from_filter:
+        # liste non ordinate per liquidita': soglia vendite meno aggressiva (meta', floor 1)
+        min_sales_per_hour = max(1.0, min_sales_per_hour / 2)
     f = Fetcher(delay=delay, cancel=cancel)
     # tetto: max totale (budget = crediti - riserva - in corso), max singolo acquisto, filtro della ricerca
     caps = {"total": budget, "single": max_buy or budget}
@@ -816,10 +1232,22 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
         caps["filter"] = filters["max_price"]
     max_by = min(caps, key=lambda k: (caps[k], k != "filter"))
     max_price = round_down(caps[max_by])
-    min_price = max(1_000, round_down(filters.get("min_price") or min_profit / max_roi_guess))
+    min_price = max(1_000, round_down(filters.get("min_price") or floor_price(min_profit, roi_bands)))
     by_name = bool(filters.get("player_name"))
-    info = {"min_price": min_price, "max_price": max_price, "max_by": max_by, "min_profit_base": min_profit_base, "requests": 0, "candidates": 0,
-            "source": "name" if by_name else ("players" if uses_players_page(filters) else "market")}
+    if by_name:
+        src = "name"
+    elif scout_mode in SCOUT_LIST_MODES:
+        src = scout_mode
+    elif uses_players_page(filters):
+        src = "players"
+    else:
+        src = "market"
+    info = {"min_price": min_price, "max_price": max_price, "max_by": max_by, "requests": 0, "candidates": 0,
+            "source": src, "scout_mode": scout_mode, "min_sales_per_hour": min_sales_per_hour}
+    if want > top:
+        info["pool"] = want
+    if scout_note:
+        info["scout_note"] = scout_note
     if len(playstyles_either(filters)) > MAX_PS_EITHER:
         info["error"] = f"al massimo {MAX_PS_EITHER} PlayStyle con base e + insieme (uno o l'altro)"
         return [], info
@@ -830,7 +1258,7 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
             info["error"] = (f"{'max singolo acquisto' if max_by == 'single' else 'budget'} {max_price:,} "
                              f"troppo basso per un profitto di {min_profit:,} "
                              f"(servono carte da almeno {min_price:,})").replace(",", ".")
-        info["summary"] = scan_summary(info, filters, min_profit, max_roi_guess, top, roi_base)
+        info["summary"] = scan_summary(info, filters, min_profit, roi_bands, top)
         return [], info
 
     candidates, seen = [], set()
@@ -851,50 +1279,149 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
             if len(candidates) >= top:
                 break
     else:
-        # /27/players ha 30 carte a pagina (market-player-list 60) e i filtri locali ne scartano altre:
-        # si scorrono piu' pagine finche' le candidate bastano
-        # La lista e' ordinata per aggiornamento recente e le carte economiche si aggiornano piu' spesso:
-        # su tutta la fascia uscirebbero solo carte vicine al prezzo minimo. Si divide la fascia in
-        # sotto-fasce e si prende una quota di candidate da ognuna.
-        per_page = 30 if info["source"] == "players" else 60
-        bands = price_bands(min_price, max_price, max(1, top // 4))
-        quota = -(-top // len(bands))
-        band_pages = max(1, -(-quota // per_page)) + (3 if local_filters(filters) else 0)
-        max_pages = max(pages, -(-top // per_page) + 1) + (3 if local_filters(filters) else 0)
-        per_band = [[] for _ in bands]
-        next_page, open_band = [1] * len(bands), [True] * len(bands)
-        info["bands"] = [f"{lo}-{hi}" for lo, hi in bands]
-
-        def read_page(i):
-            lo, hi = bands[i]
-            progress(f"Lista mercato Futbin {lo}-{hi}, pagina {next_page[i]}")
-            rows, more = market_list(f, platform, lo, hi, next_page[i], filters)
-            next_page[i] += 1
-            for c in rows:
-                if (c["futbin_id"] not in seen and c["list_price"] and lo <= c["list_price"] <= hi
-                        and matches_local(c, filters)):
-                    seen.add(c["futbin_id"])
-                    per_band[i].append(c)
-            if not more:
-                open_band[i] = False
-
-        for i in range(len(bands)):
-            while open_band[i] and len(per_band[i]) < quota and next_page[i] <= band_pages:
-                read_page(i)
-        # sotto-fasce povere: si completa con le altre, una pagina alla volta
-        while sum(map(len, per_band)) < top:
-            todo = [i for i in range(len(bands)) if open_band[i] and next_page[i] <= max_pages]
-            if not todo:
-                break
-            for i in todo:
-                read_page(i)
-        # alternate tra le sotto-fasce, dalla piu' cara: il taglio a top non ne svuota nessuna
-        for k in range(max(map(len, per_band))):
-            candidates += [b[k] for b in reversed(per_band) if k < len(b)]
-        if len(candidates) < top and extra_sources_ok(filters, platform):
+        list_min = min_price
+        # Popular / Trending / Momentum: liste dedicate, poi ripiego mercato Futbin se non bastano
+        if scout_mode in SCOUT_LIST_MODES:
+            pool_meta = {}
             try:
-                extra = extra_candidates(Fetcher(delay=1.0, retries=2, cancel=cancel), top - len(candidates),
-                                         min_price, max_price, filters, candidates, progress)
+                scout_cards = scout_list_fill(
+                    f, scout_mode, min_price, max_price, want, filters, progress=progress,
+                    pool_info=pool_meta)
+            except RuntimeError as e:
+                if "annullata" in str(e):
+                    raise
+                scout_cards, info["scout_list_error"] = [], str(e)
+            if pool_meta.get("scout_pool") is not None:
+                info["scout_pool"] = pool_meta["scout_pool"]
+            for c in scout_cards:
+                key = c.get("ea_id") or c["futbin_id"]
+                if key in seen:
+                    continue
+                seen.add(key)
+                candidates.append(c)
+            info["scout_list"] = len(candidates)
+            # allarga la fascia verso il basso sulla stessa lista se mancano ancora candidate
+            if (not filters.get("min_price") and len(candidates) < want):
+                widen_min = max(1_000, round_down(min_price / 2))
+                hi_widen = min_price - ea_step(min_price)
+                if widen_min <= hi_widen:
+                    info["widen_min"] = widen_min
+                    progress(f"Scout {scout_mode}: poche in fascia ({len(candidates)}/{want}), "
+                             f"allargo da {widen_min}")
+                    pool_meta2 = {}
+                    more = scout_list_fill(
+                        f, scout_mode, widen_min, hi_widen, want - len(candidates), filters,
+                        progress=progress, pool_info=pool_meta2)
+                    if pool_meta2.get("scout_pool") is not None:
+                        info["scout_pool"] = (info.get("scout_pool") or 0) + pool_meta2["scout_pool"]
+                    for c in more:
+                        key = c.get("ea_id") or c["futbin_id"]
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        candidates.append(c)
+                    list_min = widen_min
+
+        use_market = scout_mode not in SCOUT_LIST_MODES or len(candidates) < want
+        if use_market and scout_mode in SCOUT_LIST_MODES and len(candidates) < want:
+            progress(f"Scout {scout_mode}: completo con lista mercato Futbin "
+                     f"({len(candidates)}/{want})")
+            info["scout_market_fill"] = True
+
+        if use_market and (scout_mode not in SCOUT_LIST_MODES or len(candidates) < want):
+            # /27/players ha 30 carte a pagina (market-player-list 60) e i filtri locali ne scartano altre:
+            # si scorrono piu' pagine finche' le candidate bastano
+            # La lista e' ordinata per aggiornamento recente e le carte economiche si aggiornano piu' spesso:
+            # su tutta la fascia uscirebbero solo carte vicine al prezzo minimo. Si divide la fascia in
+            # sotto-fasce e si prende una quota di candidate da ognuna.
+            # per_page: stima per le quote; la fine lista la decide market_list (MARKET/PLAYERS_PAGE_FULL)
+            per_page = PLAYERS_PAGE_FULL if uses_players_page(filters) else MARKET_PAGE_FULL
+            list_calls = 0
+            max_list_pages = 40
+            need_market = want - len(candidates)
+
+            def fill_from_bands(lo_price, hi_price, need, label=""):
+                """Riempie ``candidates`` da liste Futbin nella fascia; ritorna (esaurito, page_cap)."""
+                nonlocal list_calls, max_list_pages
+                if need <= 0 or lo_price > hi_price:
+                    return True, False
+                bands = price_bands(lo_price, hi_price, max(1, need // 4))
+                quota = -(-need // len(bands))
+                band_pages = max(1, -(-quota // per_page)) + 1 + (3 if local_filters(filters) else 0)
+                max_list_pages = max(max_list_pages, len(bands) * band_pages, 40)
+                per_band = [[] for _ in bands]
+                next_page, open_band = [1] * len(bands), [True] * len(bands)
+                info.setdefault("bands", [])
+                info["bands"] += [f"{lo}-{hi}" for lo, hi in bands]
+                info["max_list_pages"] = max_list_pages
+                prefix = f"{label} " if label else ""
+
+                def read_page(i):
+                    nonlocal list_calls
+                    lo, hi = bands[i]
+                    progress(f"{prefix}Lista mercato Futbin {lo}-{hi}, pagina {next_page[i]}")
+                    rows, more = market_list(f, platform, lo, hi, next_page[i], filters)
+                    next_page[i] += 1
+                    list_calls += 1
+                    for c in rows:
+                        if (c["futbin_id"] not in seen and c["list_price"] and lo <= c["list_price"] <= hi
+                                and matches_local(c, filters)):
+                            seen.add(c["futbin_id"])
+                            per_band[i].append(c)
+                    if not more:
+                        open_band[i] = False
+
+                for i in range(len(bands)):
+                    while (open_band[i] and len(per_band[i]) < quota and next_page[i] <= band_pages
+                           and list_calls < max_list_pages):
+                        read_page(i)
+                while sum(map(len, per_band)) < need and list_calls < max_list_pages:
+                    todo = [i for i in range(len(bands)) if open_band[i]]
+                    if not todo:
+                        break
+                    for i in todo:
+                        if list_calls >= max_list_pages:
+                            break
+                        read_page(i)
+                added = []
+                for k in range(max(map(len, per_band), default=0)):
+                    added += [b[k] for b in reversed(per_band) if k < len(b)]
+                candidates.extend(added[:need])
+                exhausted = not any(open_band)
+                capped = (not exhausted) and len(added) < need and list_calls >= max_list_pages
+                return exhausted, capped
+
+            # 1) fascia (min_price..max_price) — o solo il residuo se scout lista gia' parziale
+            exhausted, capped = fill_from_bands(min_price, max_price, need_market)
+            info["list_pages"] = list_calls
+            if len(candidates) < want and exhausted:
+                info["list_end"] = len(candidates)
+            elif len(candidates) < want and capped:
+                info["page_cap"] = list_calls
+
+            # 2) se Futbin ha finito la fascia e mancano candidate: allarga verso il basso fino a meta' del
+            #    prezzo minimo (li' serve il doppio del rendimento). Solo se min_price non e' imposto.
+            if (not filters.get("min_price") and info.get("list_end") is not None and len(candidates) < want):
+                widen_min = max(1_000, round_down(min_price / 2))
+                hi_widen = min_price - ea_step(min_price)
+                if widen_min <= hi_widen:
+                    info["widen_min"] = widen_min
+                    progress(f"Fascia esaurita ({len(candidates)}/{want}): allargo da {widen_min}")
+                    w_ex, w_cap = fill_from_bands(widen_min, hi_widen, want - len(candidates), label="Allargata")
+                    info["list_pages"] = list_calls
+                    list_min = widen_min
+                    if len(candidates) < want and w_ex:
+                        info["list_end"] = len(candidates)
+                    elif len(candidates) < want and w_cap:
+                        info["page_cap"] = list_calls
+                    else:
+                        info.pop("list_end", None)
+
+        # 3) EasySBC sulla fascia effettiva (inclusa l'allargata)
+        if len(candidates) < want and extra_sources_ok(filters, platform):
+            try:
+                extra = extra_candidates(Fetcher(delay=1.0, retries=2, cancel=cancel), want - len(candidates),
+                                         list_min, max_price, filters, candidates, progress)
             except (RuntimeError, ValueError) as e:  # EasySBC giu': si resta con le carte Futbin
                 if "annullata" in str(e):
                     raise
@@ -905,17 +1432,33 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
     if not candidates:
         info.update(requests=f.count,
                     error=("nessuna carta Futbin con quel nome" if by_name
-                           else "nessuna carta di Futbin rispetta i filtri in questa fascia di prezzo"))
-        info["summary"] = scan_summary(info, filters, min_profit, max_roi_guess, top, roi_base)
+                           else "nessuna carta rispetta i filtri in questa fascia di prezzo"))
+        info["summary"] = scan_summary(info, filters, min_profit, roi_bands, top)
         return [], info
 
     results = []
-    for n, card in enumerate(candidates[:top], 1):
-        extra = card.get("source") == "easysbc"
-        progress(f"Vendite {n}/{min(top, len(candidates))}{' (fut.gg)' if extra else ''}: {card['name']}")
+    skipped_budget = 0
+    # Si analizzano fino a ``top`` carte utili: sopra budget/max acquisto non entrano in lista
+    # (ne' in "fuori parametri") e non bruciano lo slot — si passa alla successiva del pool.
+    skipped_seen, checked = 0, []
+    for card in candidates:
+        if len(results) >= top:
+            break
+        if card.get("futbin_id") in exclude:
+            skipped_seen += 1  # gia' analizzata da un giro precedente dell'estensione
+            continue
+        lp = int(card.get("list_price") or 0)
+        if lp > budget or (max_buy and lp > max_buy):
+            skipped_budget += 1
+            continue
+        checked.append(card.get("futbin_id"))  # richiesta fatta: l'estensione non la ripete
+        n = len(results) + 1
+        via_futgg = card.get("source") in ("easysbc", "futgg_trending", "futgg_momentum") or (
+            card.get("futbin_id", 0) < 0 and card.get("ea_id"))
+        progress(f"Vendite {n}/{top}{' (fut.gg)' if via_futgg else ''}: {card['name']}")
         trend = {}
         try:
-            if extra:
+            if via_futgg:
                 if cancel and cancel():
                     raise RuntimeError("scansione annullata")
                 sold, t7 = futgg_sales(card["ea_id"], platform)
@@ -929,6 +1472,10 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
             continue
         if not stats:
             continue
+        # target acquisto gia' sopra budget: inutile in classifica / fuori parametri
+        if stats["buy_target"] > budget or (max_buy and stats["buy_target"] > max_buy):
+            skipped_budget += 1
+            continue
         row = {"source": "futbin", **card, **stats, **trend, "category": card_category(card["revision"]),
                "ok": True, "note": "",
                # vendite recenti [epoch, prezzo]: andamento del prezzo nella scheda di una carta non seguita
@@ -936,45 +1483,51 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
                **personal_timing(sold)}
         if stats["sales_per_hour"] < min_sales_per_hour:
             row.update(ok=False, note=f"poco scambiata ({stats['sales_per_hour']}/h)")
-        elif stats["profit"] < min_profit_base:
-            row.update(ok=False, note=f"profitto {stats['profit']} sotto il minimo BASE {coins_it(min_profit_base)}")
-        elif stats["buy_target"] > budget:
-            row.update(ok=False, note="sopra il budget")
-        elif max_buy and stats["buy_target"] > max_buy:
-            row.update(ok=False, note="sopra il max singolo acquisto")
-        elif (stats["roi_pct"] or 0) < roi_base * 100:
-            row.update(ok=False, note=f"rendimento {stats['roi_pct']}% sotto BASE {pct_it(roi_base)}")
+        elif why := out_of_params(stats["profit"], stats["roi_pct"], stats["buy_target"], min_profit, roi_bands):
+            row.update(ok=False, note=why)
         results.append(row)
+    if skipped_budget:
+        info["skipped_budget"] = skipped_budget
+    if exclude:
+        info["skipped_seen"] = skipped_seen
+    info["checked"] = checked
 
     for r in [r for r in results if r["ok"]]:
-        if r["source"] == "futbin":  # le carte EasySBC hanno gia' ID EA e trend (fut.gg)
+        # Futbin (market/popular): scheda per ID EA e trend; EasySBC/fut.gg li hanno gia'
+        if (r.get("futbin_id") or 0) > 0 and r.get("source") not in (
+                "easysbc", "futgg_trending", "futgg_momentum"):
             progress(f"Dettagli e trend 7 giorni: {r['name']}")
             try:
-                r.update(player_details(f, r, platform))
+                r.update(player_details(f, r, platform, entry_trend_window_h))
             except RuntimeError as e:
                 if "annullata" in str(e):
                     raise
                 continue
+            r["category"] = card_category(r["revision"])  # versione vera dalla pagina (Popular dice "Normal")
+            cap_sales_7d(r, r.get("market_history_h"))
         if r.get("trend_7d_pct") is not None and r["trend_7d_pct"] < -max_drop_7d:
             r.update(ok=False, note=f"in calo {r['trend_7d_pct']}% in 7 giorni")
             continue
+        if entry_min_history_h:
+            history_h = float(r.get("market_history_h") or r.get("daily_span_h") or 0)
+            trend = r.get("trend_recent_pct")
+            if history_h < entry_min_history_h:
+                r.update(ok=False, note=f"carta recente: storico {history_h:g}/{entry_min_history_h:g} ore")
+                continue
+            if trend is None:
+                r.update(ok=False, note=f"trend {entry_trend_window_h:g} ore non ancora disponibile")
+                continue
+            if float(trend) < -float(entry_max_drop_pct):
+                r.update(ok=False, note=f"prezzo ancora in calo: {trend}% in {entry_trend_window_h:g} ore")
+                continue
         apply_drift(r, drift_pct_day, calendar, hold_hours)
-        if r["profit"] < min_profit_base:
-            r.update(ok=False, note=f"con il calo atteso ({r['drift_pct_day']}%/giorno) profitto {r['profit']} "
-                                    f"sotto il minimo BASE {coins_it(min_profit_base)}")
-        elif (r["roi_pct"] or 0) < roi_base * 100:
-            r.update(ok=False, note=f"con il calo atteso ({r['drift_pct_day']}%/giorno) rendimento "
-                                    f"{r['roi_pct']}% sotto BASE {pct_it(roi_base)}")
+        why = out_of_params(r["profit"], r["roi_pct"], r["buy_target"], min_profit, roi_bands)
+        if why:
+            r.update(ok=False, note=f"con il calo atteso ({r['drift_pct_day']}%/giorno) {why}")
 
-    # TOP: profitto minimo TOP e rendimento TOP; BASE: almeno i minimi BASE (rendimento netto, tassa EA inclusa)
-    for r in results:
-        roi, profit = r.get("roi_pct") or 0, r.get("profit") or 0
-        r["tier"] = ("TOP" if profit >= min_profit and roi >= max_roi_guess * 100 else
-                     "BASE" if profit >= min_profit_base and roi >= roi_base * 100 else "")
-
-    # la stessa carta da Futbin e da EasySBC (ID EA uguale): resta quella Futbin, con piu' vendite
-    futbin_ea = {r.get("ea_id") for r in results if r["source"] == "futbin"} - {None}
-    results = [r for r in results if r["source"] == "futbin" or r["ea_id"] not in futbin_ea]
+    # stessa carta da Futbin e da EasySBC/fut.gg (ID EA uguale): resta quella con pagina Futbin
+    futbin_ea = {r.get("ea_id") for r in results if (r.get("futbin_id") or 0) > 0} - {None}
+    results = [r for r in results if (r.get("futbin_id") or 0) > 0 or r.get("ea_id") not in futbin_ea]
 
     progress("Orari migliori (Data Hub + personalizzati)")
     try:
@@ -984,13 +1537,19 @@ def scan(budget, min_profit, platform="ps", buy_q=0.1, sell_q=0.75, min_sales_pe
     for r in results:
         r.update(timing_for(timing, r["buy_target"], r["revision"]))
 
-    # prima le carte con il guadagno probabile piu' alto (profitto x quanto e' scambiata)
+    # liquid: guadagno probabile (profitto x liquidita'); movers: profitto/ROI (meno bias liquidita')
     for r in results:
         r["gain_score"] = gain_score(r)
-    results.sort(key=lambda r: (r["ok"], r["tier"] == "TOP", r["gain_score"], r["profit"]), reverse=True)
+        r["movers_score"] = movers_score(r)
+    if scout_mode == "movers":
+        results.sort(key=lambda r: (r["ok"], r["movers_score"], r["gain_score"]),
+                     reverse=True)
+    else:
+        results.sort(key=lambda r: (r["ok"], r["gain_score"], r["profit"]), reverse=True)
     for n, r in enumerate(results, 1):
         r["rank"] = n  # classifica: 1 = candidato migliore
     info["requests"] = f.count
     info["analyzed"] = len(results)
-    info["summary"] = scan_summary(info, filters, min_profit, max_roi_guess, top, roi_base)
+    info["scan_top"] = top
+    info["summary"] = scan_summary(info, filters, min_profit, roi_bands, top)
     return results, info

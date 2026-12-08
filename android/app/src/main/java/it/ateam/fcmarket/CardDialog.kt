@@ -69,6 +69,7 @@ object CardDialog {
                             content.addView(TextView(a).apply { text = "❌ Scheda non disponibile: $err" })
                         } else {
                             titleView.text = c.optString("name")
+                            content.addView(addListButton(a, playerId, c.optString("name")))
                             market?.let { market(a, content, it, px) }
                             build(a, content, c, bmp, px)
                             fitCardInView(scroll, content, px)
@@ -86,6 +87,23 @@ object CardDialog {
         // "Aggiorna" non chiude la finestra: riscarica la scheda da fut.gg
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { load(true) }
         load(false)
+    }
+
+    /** Add List: mette il giocatore in watchlist (se c'e' gia' il server la lascia com'e'). */
+    private fun addListButton(a: Activity, playerId: Long, name: String) = android.widget.Button(a).apply {
+        text = "Add List"; isAllCaps = false
+        styleAsButton(); addListIcon()
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = (6 * a.resources.displayMetrics.density).toInt() }
+        setOnClickListener {
+            isEnabled = false
+            Thread {
+                val msg = try {
+                    val r = Api.addPlayer(a, playerId, name, null)
+                    if (r.optBoolean("ok")) "$name in watchlist" else r.optString("error").ifEmpty { "Non aggiunto" }
+                } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
+                a.runOnUiThread { isEnabled = true; android.widget.Toast.makeText(a, msg, android.widget.Toast.LENGTH_SHORT).show() }
+            }.start()
+        }
     }
 
     /**
@@ -153,13 +171,18 @@ object CardDialog {
             setPadding(0, px(2), 0, px(1))
         })
         if (points.size >= 2) {
-            root.addView(PriceChart(a, points, buy, sell), LinearLayout.LayoutParams(-1, px(120)))
-            val ps = points.map { it.second }
-            root.addView(TextView(a).apply {
-                text = "Ultimo ${Api.coins(ps.last())} · min ${Api.coins(ps.min())} · max ${Api.coins(ps.max())}" +
+            val chart = PriceChart(a, points, buy, sell)
+            val summary = TextView(a).apply { textSize = 11f; alpha = .7f }
+            val sum = { pts: List<Pair<Double, Long>> ->
+                val ps = pts.map { it.second }
+                summary.text = if (ps.isEmpty()) "(${m.optString("source")})"
+                else "Ultimo ${Api.coins(ps.last())} · min ${Api.coins(ps.min())} · max ${Api.coins(ps.max())}" +
                     " (${m.optString("source")})"
-                textSize = 11f; alpha = .7f
-            })
+            }
+            sum(chart.points)
+            root.addView(PriceChart.rangeBar(chart, sum))
+            root.addView(chart, LinearLayout.LayoutParams(-1, px(120)))
+            root.addView(summary)
         } else {
             root.addView(TextView(a).apply {
                 text = "Nessuno storico prezzi su Futbin né dalla Web App"

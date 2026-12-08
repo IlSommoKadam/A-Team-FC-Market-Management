@@ -7,8 +7,13 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,10 +27,72 @@ import kotlin.math.pow
  *  Toccando (o trascinando) mostra data e prezzo del punto più vicino. */
 class PriceChart(
     ctx: Context,
-    private val points: List<Pair<Double, Long>>,
+    private val allPoints: List<Pair<Double, Long>>,
     private val buy: Long?,
     private val sell: Long?,
 ) : View(ctx) {
+    companion object {
+        /** Periodi dei bottoni sopra il grafico (secondi, etichetta). Il server manda 7 giorni. */
+        val RANGES = listOf(86400L to "24h", 3 * 86400L to "3gg", 7 * 86400L to "7gg")
+        const val DEFAULT_RANGE = 7 * 86400L
+
+        /** Riga di bottoni 24h / 3gg / 7gg che cambia il periodo del grafico; [onChange] riceve i punti mostrati. */
+        fun rangeBar(chart: PriceChart, onChange: (List<Pair<Double, Long>>) -> Unit = {}): LinearLayout {
+            val ctx = chart.context
+            val dp = ctx.resources.displayMetrics.density
+            val bar = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (2 * dp).toInt(), 0, (4 * dp).toInt())
+            }
+            val btns = RANGES.map { (sec, label) ->
+                TextView(ctx).apply {
+                    text = label; textSize = 12.5f; gravity = Gravity.CENTER
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setPadding((14 * dp).toInt(), (5 * dp).toInt(), (14 * dp).toInt(), (5 * dp).toInt())
+                    tag = sec
+                }
+            }
+            fun mark() = btns.forEach { b ->
+                if (b.tag == chart.range) b.styleAsButton()
+                else {
+                    b.background = GradientDrawable().apply {
+                        setColor(ctx.getColor(R.color.chip)); cornerRadius = 10 * dp
+                        setStroke(dp.toInt().coerceAtLeast(1), Color.argb(0x29, 255, 255, 255))
+                    }
+                    b.setTextColor(ctx.getColor(R.color.muted))
+                }
+            }
+            btns.forEachIndexed { i, b ->
+                b.setOnClickListener {
+                    chart.range = b.tag as Long
+                    mark()
+                    onChange(chart.points)
+                }
+                bar.addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = (6 * dp).toInt() })
+            }
+            mark()
+            return bar
+        }
+    }
+
+    /** Punti del periodo scelto; 7gg senza punti recenti (Futbin) = gli ultimi disponibili. */
+    var points: List<Pair<Double, Long>> = inRange(DEFAULT_RANGE)
+        private set
+
+    /** Periodo mostrato in secondi (ultime 24h, 3gg, 7gg). */
+    var range = DEFAULT_RANGE
+        set(v) {
+            field = v
+            points = inRange(v)
+            selected = -1
+            invalidate()
+        }
+
+    private fun inRange(sec: Long): List<Pair<Double, Long>> {
+        val since = System.currentTimeMillis() / 1000.0 - sec
+        return allPoints.filter { it.first >= since }.let { if (it.size < 2 && sec >= DEFAULT_RANGE) allPoints else it }
+    }
+
     private val dp = ctx.resources.displayMetrics.density
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ctx.getColor(R.color.accent_light)
@@ -114,8 +181,13 @@ class PriceChart(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (points.size < 2) {
+            val msg = if (range <= 86400) "Nessun prezzo nelle ultime 24 ore" else "Nessun prezzo negli ultimi ${range / 86400} giorni"
+            val p = Paint(axisText).apply { textAlign = Paint.Align.CENTER; textSize = 12 * dp }
+            canvas.drawText(msg, width / 2f, height / 2f, p)
+            return
+        }
         val values = points.map { it.second } + listOfNotNull(buy, sell)
-        if (points.size < 2 || values.isEmpty()) return
 
         var lo = values.min().toDouble()
         var hi = values.max().toDouble()

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Moneta dei crediti FC: disco d'oro con bordo scuro e anello interno -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#B8860B"
+        android:pathData="M12,1a11,11 0,1 0,0.01 0z" />
+    <path
+        android:fillColor="#F5C842"
+        android:pathData="M12,3a9,9 0,1 0,0.01 0z" />
+    <path
+        android:strokeColor="#C99A1E"
+        android:strokeWidth="1.4"
+        android:fillColor="#00000000"
+        android:pathData="M12,6a6,6 0,1 0,0.01 0z" />
+    <path
+        android:fillColor="#FFF1B8"
+        android:fillAlpha="0.7"
+        android:pathData="M7.5,8.5a5,5 0,0 1,4.5 -3.4l0,1.4a3.6,3.6 0,0 0,-3.2 2.4z" />
+</vector>

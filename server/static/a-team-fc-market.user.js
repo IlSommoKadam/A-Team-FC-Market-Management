@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         A-Team FC Market
 // @namespace    fc27-market-a-team
-// @version      1.2.9
+// @version      1.2.44
 // @description  Monitoraggio prezzi e compravendita ASSISTITA (approvazione da APK/dashboard) per la Web App di EA SPORTS FC Ultimate Team.
 // @match        https://www.ea.com/*ultimate-team/web-app*
 // @match        https://www.ea.com/*/ultimate-team/web-app*
@@ -38,11 +38,18 @@
   const searchLog = [];
   let lastSearch = 0;
   const lastCheck = {};           // player_id -> ms ultimo controllo prezzo
-  const lastSnipe = {};           // player_id -> ms ultima scansione occasioni
   const itemCache = new Map();    // tradeId -> {item, until}
   const boughtItems = new Map();  // itemId -> item entity
-  let holdings = {};
+  let holdings = null;            // null finché non si legge la lista trasferimenti: il server tiene il dato vecchio
   let sold = [];
+  let gone = [];                  // carte in vendita sparite dalla lista trasferimenti (vendute e gia' tolte)
+  const missing = new Map();      // itemId -> letture di fila in cui manca
+  const inClub = new Set();       // carte "sparite" ritrovate nel club: non sono vendute
+  let club = [];
+  let listed = null;              // inserzioni attive (prezzo, scadenza); null finché la lista non è letta
+  let expired = [];               // carte in vendita da qui con l'inserzione scaduta senza vendita
+  let clubReport = [];            // solo vendita: carte del giocatore trovate nella rosa, con trasferibilita'
+  let clubBusy = false;           // lettura completa del club (scheda Club della dashboard) in corso
   let lastPiles = 0;
   const events = [];
   let serverError = '';            // ultimo errore di collegamento al server (mostrato nel pannello)
@@ -168,13 +175,13 @@
         if (trust && !trust.checked) trust.click();
         GM_setValue('loginInProgress', 0);
         GM_setValue('loginNeedsCode', true);
-        http('POST', '/api/script/alert', { message: 'Login EA: serve il codice di verifica. Inseriscilo nella Web App spuntando "Trust this device".' }).catch(() => {});
+        http('POST', '/api/script/log', { message: 'Login EA: serve il codice di verifica. Inseriscilo nella Web App spuntando "Trust this device".' }).catch(() => {});
         return;
       }
       if (q('.otkinput-errormsg, .general-error, #online-general-error') && /incorrect|errat|invalid/i.test(document.body.innerText)) {
         GM_setValue('autoLogin', false);
         GM_setValue('loginInProgress', 0);
-        http('POST', '/api/script/alert', { message: 'Login EA fallito: credenziali rifiutate. Login automatico disattivato.' }).catch(() => {});
+        http('POST', '/api/script/log', { message: 'Login EA fallito: credenziali rifiutate. Login automatico disattivato.' }).catch(() => {});
         return;
       }
       const email = q('#email') || q('input[name=email]') || q('input[type=email]') || q('input[autocomplete=username]');
@@ -294,6 +301,50 @@
   // ------------------------------------------------------------------ adattatore Web App EA
   // Tutti gli accessi alle API interne della Web App passano da qui: se EA cambia
   // i nomi in un aggiornamento, si corregge solo questa sezione.
+  //
+  // Club → Rosa: la Web App alza lo scudo dei clic e aspetta la SUA richiesta (ricerca club
+  // o caricamento rosa). Se lo script lancia la stessa chiamata, o toglie il proprio
+  // ascoltatore mentre la schermata viene avvisata, lo scudo non si chiude piu'.
+  let navQuietUntil = 0;
+  const shieldUp = () => {
+    const s = document.querySelector('.ut-click-shield');
+    return !!(s && s.classList.contains('showing'));
+  };
+  const uiBusy = () => now() < navQuietUntil || shieldUp();
+  async function waitUiIdle() {
+    for (let i = 0; i < 40 && uiBusy(); i++) await sleep(200);
+  }
+  function screenText() {
+    try {
+      const main = typeof W.getAppMain === 'function' ? W.getAppMain() : null;
+      let c = main && (main._rootViewController || (typeof main.getRootViewController === 'function' && main.getRootViewController()));
+      const names = [];
+      for (let i = 0; c && i < 8; i++) {
+        const n = c.className || (c.constructor && c.constructor.name) || '';
+        if (n) names.push(String(n));
+        const next = c.currentController;
+        if (!next || next === c) {
+          for (const x of [c.leftController, c.rightController, c._leftController, c._rightController]) {
+            const xn = x && (x.className || (x.constructor && x.constructor.name));
+            if (xn) names.push(String(xn));
+          }
+          break;
+        }
+        c = next;
+      }
+      return names.join(' ');
+    } catch (e) { return ''; }
+  }
+  const onClubScreen = () => /club/i.test(screenText());
+  const onSquadScreen = () => /squad/i.test(screenText());
+  // Club.search con il Club o la Rosa aperti, o durante la navigazione, ruba la richiesta alla schermata
+  const clubSearchBlocked = () => uiBusy() || onClubScreen() || onSquadScreen();
+  document.addEventListener('pointerdown', e => {
+    const raw = e.target && (e.target.closest ? e.target : e.target.parentElement);
+    const el = raw && raw.closest && raw.closest(
+      '.ut-tab-bar-item, .ut-tab-bar, .game-navigation, .ut-navigation-bar-view, .ut-navigation-container-view');
+    if (el) navQuietUntil = now() + 7000;
+  }, true);
   const EA = {
     ready() {
       // durante il caricamento getUser() puo' lanciare: non deve fermare i cicli dello script
@@ -304,12 +355,25 @@
     },
     observe(observable) {
       return new Promise(resolve => {
-        const t = setTimeout(() => resolve({ success: false, status: -1, timeout: true }), 20000);
-        observable.observe(this, (sender, response) => {
-          clearTimeout(t);
-          try { sender.unobserve && sender.unobserve(this); } catch (e) { /* ignore */ }
+        if (!observable || typeof observable.observe !== 'function') {
+          resolve({ success: false, status: -1 });
+          return;
+        }
+        // un ascoltatore nuovo per ogni chiamata: unobserve non deve staccare quello della schermata.
+        // si stacca al giro dopo, non dentro la notifica: toglierlo li' salta la Rosa e lo scudo resta.
+        const owner = {};
+        let settled = false;
+        const finish = response => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          setTimeout(() => { try { observable.unobserve && observable.unobserve(owner); } catch (e) { /* ignore */ } }, 0);
           resolve(response);
-        });
+        };
+        const timer = setTimeout(() => finish({ success: false, status: -1, timeout: true }), 20000);
+        try {
+          observable.observe(owner, (sender, response) => finish(response));
+        } catch (e) { finish({ success: false, status: -1 }); }
       });
     },
     coins() {
@@ -323,14 +387,34 @@
       c.maxBuy = maxBuy || 0;
       return c;
     },
+    // ricerca Web App di allenatori, oggetti club e consumabili: gli stessi filtri della pagina Cerca del mercato
+    marketCriteria(ms, maxBuy) {
+      const c = new W.UTSearchCriteriaDTO();
+      const f = ms.filters || {};
+      c.type = ms.type;
+      if (f.category) c.category = f.category;
+      if (f.level) c.level = f.level;
+      if (f.nation) c.nation = f.nation;
+      if (f.league) c.league = f.league;
+      if (f.playStyle) c.playStyle = f.playStyle;
+      if (f.rarity != null) c.rarities = [f.rarity];
+      if (f.min_buy) c.minBuy = f.min_buy;
+      c.maxBuy = maxBuy || 0;
+      return c;
+    },
     async search(defId, maxBuy) {
+      return EA.runSearch(EA.criteria(defId, maxBuy), it => it.definitionId === defId);
+    },
+    async marketSearch(ms, maxBuy) {
+      return EA.runSearch(EA.marketCriteria(ms, maxBuy), () => true);
+    },
+    async runSearch(criteria, match) {
       if (W.services.Item.clearTransferMarketCache) W.services.Item.clearTransferMarketCache();
-      const r = await EA.observe(W.services.Item.searchTransferMarket(EA.criteria(defId, maxBuy), 1));
+      const r = await EA.observe(W.services.Item.searchTransferMarket(criteria, 1));
       if (!r.success) return { ok: false, status: r.status };
       const items = ((r.data && r.data.items) || []).filter(it => {
         const a = EA.auction(it);
-        return a && a.buyNowPrice > 0 && (!a.tradeState || a.tradeState === 'active') && !a.tradeOwner &&
-          it.definitionId === defId;
+        return a && a.buyNowPrice > 0 && (!a.tradeState || a.tradeState === 'active') && !a.tradeOwner && match(it);
       });
       for (const it of items) {
         const a = EA.auction(it);
@@ -350,24 +434,222 @@
       }
       return { ok: !!r.success, status: r.status };
     },
+    // carte del club con quel definitionId; null = ricerca non riuscita (non si conclude niente)
+    async club(defId) {
+      if (clubSearchBlocked()) return null;
+      if (!W.services.Club || !W.services.Club.search) return null;
+      const c = EA.criteria(defId, 0);
+      c.count = 91;
+      const r = await EA.observe(W.services.Club.search(c));
+      if (!r || !r.success) return null;
+      const items = (r.response && r.response.items) || (r.data && r.data.items);
+      return Array.isArray(items) ? items : null;
+    },
+    // tutte le carte giocatore del club, pagina per pagina; null = lettura fallita
+    async clubAll() {
+      // 'hold': l'utente e' su Club/Rosa o sta cambiando schermata, si riprova dopo (non e' un errore)
+      if (clubSearchBlocked()) return 'hold';
+      if (!W.services.Club || !W.services.Club.search) return null;
+      const out = new Map();
+      for (let page = 0; page < 60; page++) {
+        if (page > 0) {
+          await sleep(1200);
+          if (clubSearchBlocked()) return out.size ? [...out.values()] : 'hold';
+        }
+        const c = new W.UTSearchCriteriaDTO();
+        c.type = (W.SearchType && W.SearchType.PLAYER) || 'player';
+        c.count = 91;
+        c.offset = out.size;
+        const r = await EA.observe(W.services.Club.search(c));
+        if (!r || !r.success) return page ? [...out.values()] : null;
+        const items = (r.response && r.response.items) || (r.data && r.data.items) || [];
+        const before = out.size;
+        for (const it of items) out.set(String(it.id), it);
+        // pagina non piena o niente di nuovo (la Web App ripete l'ultima pagina): fine del club
+        if (items.length < 90 || out.size === before) break;
+      }
+      return [...out.values()];
+    },
+    // ID delle carte nella rosa attiva (titolari e panchina), solo dalla cache gia' in memoria.
+    // requestSquadById e getActiveSquad sono la richiesta della schermata Rosa: farle lascia lo scudo
+    // dei clic e il passaggio da Club a Rosa blocca l'app. Cache vuota: la rosa risulta non letta
+    // finche' non la si apre una volta (cosi' la Web App la mette in memoria).
+    async squadIds() {
+      const diag = [];
+      const propNames = o => {
+        const out = [];
+        try {
+          for (let q = o; q && q !== Object.prototype && out.length < 25; q = Object.getPrototypeOf(q)) {
+            let ks = [];
+            try { ks = Object.getOwnPropertyNames(q); } catch (e) { continue; }
+            for (const k of ks) if (/squad|active|player/i.test(k)) out.push(k);
+          }
+        } catch (e) { /* ignore */ }
+        return out.slice(0, 25).join(',');
+      };
+      // non leggere il valore se e' una richiesta (observable): partirla blocca la Rosa
+      const cached = (o, k) => {
+        let v;
+        try { v = o[k]; } catch (e) { diag.push(`repo.${k}: ${e.message}`); return null; }
+        if (typeof v === 'function') {
+          if (onSquadScreen() || uiBusy()) return null;
+          try { v = v.call(o); } catch (e) { diag.push(`repo.${k}(): ${e.message}`); return null; }
+        }
+        if (v && typeof v.observe === 'function') return null;
+        return v;
+      };
+      const players = sq => {
+        const list = [];
+        for (const f of ['getPlayers', 'getFieldPlayers', 'getSubPlayers', 'getSubstitutes', 'getReserves'])
+          if (typeof sq[f] === 'function') { try { list.push(...(sq[f]() || [])); } catch (e) { /* ignore */ } }
+        if (!list.length) list.push(...(sq.players || sq._players || []));
+        const ids = new Set();
+        for (const x of list) {
+          const it = x && (x.item || x._item || (typeof x.getItem === 'function' && x.getItem()) || x);
+          if (it && Number(it.id) > 0) ids.add(String(it.id));
+        }
+        return ids;
+      };
+      const tryEntity = (sq, where) => {
+        if (!sq || typeof sq !== 'object' || typeof sq.observe === 'function') return null;
+        const ids = players(sq);
+        if (ids.size) return ids;
+        diag.push(`${where}: rosa senza giocatori (${propNames(sq)})`);
+        return null;
+      };
+      const repo = W.repositories && W.repositories.Squad;
+      if (!repo) return { ids: null, diag: 'repositories.Squad assente' };
+      let id = null;
+      for (const k of ['activeSquadId', '_activeSquadId', 'getActiveSquadId']) {
+        const v = cached(repo, k);
+        if (v != null && typeof v !== 'object') { id = v; break; }
+      }
+      if (id != null && typeof repo.getSquadById === 'function' && !onSquadScreen() && !uiBusy()) {
+        let sqById = null;
+        try { sqById = repo.getSquadById(id); } catch (e) { diag.push(`repo.getSquadById: ${e.message}`); }
+        if (sqById && typeof sqById.observe === 'function') sqById = null;
+        const ids = tryEntity(sqById, 'repo.getSquadById');
+        if (ids) return { ids };
+      }
+      for (const k of ['getActiveSquad', 'activeSquad', '_activeSquad']) {
+        const ids = tryEntity(cached(repo, k), 'repo.' + k);
+        if (ids) return { ids };
+      }
+      diag.push(`repo: ${propNames(repo) || 'cache vuota'}`);
+      // cache vuota e schermata ferma: una sola richiesta. Durante Club → Rosa non si chiama,
+      // quella richiesta e' della schermata e lo scudo dei clic resterebbe su.
+      if (onSquadScreen() || uiBusy()) {
+        diag.push('richiesta di rete saltata: schermata Rosa o navigazione');
+        return { ids: null, diag: diag.join(' · ') };
+      }
+      const sv = W.services && W.services.Squad;
+      const fromResp = r => {
+        const sq = (r && r.response && (r.response.squad || r.response)) || (r && r.data && (r.data.squad || r.data));
+        return tryEntity(sq, 'rete');
+      };
+      if (sv && typeof sv.getActiveSquad === 'function') {
+        const r = await EA.observe(sv.getActiveSquad());
+        if (r && r.success) {
+          const ids = fromResp(r);
+          if (ids) return { ids };
+          diag.push('getActiveSquad: senza giocatori');
+        } else diag.push(`getActiveSquad: ${r ? 'status ' + r.status : 'nessuna risposta'}`);
+      } else diag.push('services.Squad senza getActiveSquad');
+      return { ids: null, diag: diag.join(' · ') };
+    },
+    // nome dai dati statici della Web App (le carte del club a volte hanno "---": dati non ancora caricati)
+    staticNames: null,
+    name(it) {
+      const d = it._staticData || (typeof it.getStaticData === 'function' && it.getStaticData()) || {};
+      const n = d.knownAs || d.commonName || d.name || [d.firstName, d.lastName].filter(Boolean).join(' ') || '';
+      if (/\p{L}/u.test(n)) return n;
+      try {
+        if (!EA.staticNames) {
+          EA.staticNames = new Map();
+          for (const p of W.repositories.Item.getStaticData() || [])
+            EA.staticNames.set(p.id, p.commonName || [p.firstName, p.lastName].filter(Boolean).join(' '));
+        }
+        return EA.staticNames.get(it.assetId) || EA.staticNames.get(it.definitionId & 0xFFFFFF) || '';
+      } catch (e) { return ''; }
+    },
+    // null = lettura fallita (diverso da lista vuota)
     async pile(kind) {
       const fn = kind === 'transfer' ? W.services.Item.requestTransferItems : W.services.Item.requestUnassignedItems;
-      if (!fn) return [];
+      if (!fn) return null;
       const r = await EA.observe(fn.call(W.services.Item));
-      return r.success ? ((r.data && r.data.items) || []) : [];
+      if (!r.success) return null;
+      // come per il club: a seconda della pila le carte arrivano in data o in response
+      const items = (r.data && r.data.items) || (r.response && r.response.items);
+      return Array.isArray(items) ? items : [];
     },
   };
 
   // Codici errore della Web App che richiedono l'intervento dell'utente.
   const BLOCKING = { 458: 'verifica (captcha) richiesta', 459: 'verifica richiesta', 429: 'troppe richieste',
     512: 'limite temporaneo EA', 521: 'limite temporaneo EA', 401: 'sessione scaduta', 403: 'accesso negato' };
+  // Significato dei codici EA, per i messaggi di esito (APK/dashboard): cosi' si capisce perche' e' fallito
+  const EA_CODES = {
+    '-1': 'nessuna risposta da EA entro 20 secondi (rete o Web App bloccata)',
+    401: 'la sessione della Web App non e\' piu\' valida: serve un nuovo login',
+    403: 'EA ha rifiutato la richiesta: sessione non valida per il mercato, account limitato o controllo anti-bot',
+    404: 'risorsa non trovata su EA',
+    426: 'troppe richieste in poco tempo',
+    429: 'troppe richieste in poco tempo',
+    458: 'EA chiede una verifica (captcha) nella Web App',
+    459: 'EA chiede una verifica nella Web App',
+    460: 'richiesta non valida per EA (es. prezzo non ammesso)',
+    461: 'non consentito: inserzione gia\' comprata da altri, scaduta o offerta superata',
+    470: 'crediti insufficienti',
+    471: 'la carta e\' gia\' nel club (doppione)',
+    472: 'lista trasferimenti o non assegnati piena',
+    473: 'carta doppione o non trasferibile',
+    475: 'carta non trasferibile',
+    478: 'l\'inserzione non esiste piu\': venduta ad altri o scaduta',
+    494: 'mercato trasferimenti bloccato su questo account',
+    500: 'errore interno dei server EA', 502: 'server EA non disponibile', 503: 'server EA non disponibile',
+    512: 'limite temporaneo EA (troppe richieste)', 521: 'limite temporaneo EA (troppe richieste)',
+  };
+  const CALLS = { search: 'ricerca mercato', bid: 'acquisto (bid)', list: 'messa in vendita' };
+  // "acquisto (bid): EA 403, EA ha rifiutato la richiesta: ..."
+  const eaError = (call, res) =>
+    `${CALLS[call] || call}: EA ${res.status}, ${EA_CODES[res.status] || 'codice non documentato'}`;
 
+  let pausedAt = 0;
   function pause(reason) {
     if (pausedReason) return;
     pausedReason = reason;
+    pausedAt = now();
     addEvent('⏸ In pausa: ' + reason);
-    http('POST', '/api/script/alert', { message: `Web App in pausa: ${reason}. Risolvi nella Web App e premi "Riprendi".` }).catch(() => {});
+    const reload = /\(403\)/.test(reason) && can403Reload();
     render();
+    if (reload) reloadAfter403();
+  }
+  async function reloadAfter403() {
+    const since = pausedAt;
+    await sleep(60000);
+    if (pausedAt !== since || !/\(403\)/.test(pausedReason) || !can403Reload()) return;   // ripreso a mano nel frattempo
+    GM_setValue('reload403', [...reloads403(), now()]);
+    addEvent('🔄 Accesso negato (403): ricarico la Web App e rifaccio il login');
+    await sleep(1500);
+    location.reload();
+  }
+
+  // 403 (sessione non valida per il mercato): spesso basta ricaricare la Web App e rifare il login.
+  // Al massimo RELOAD_403_MAX ricariche in RELOAD_403_WINDOW, poi resta in pausa (puo' essere un blocco vero).
+  const RELOAD_403_MAX = 3, RELOAD_403_WINDOW = 3 * 3600e3;
+  const reloads403 = () => GM_getValue('reload403', []).filter(t => now() - t < RELOAD_403_WINDOW);
+  const can403Reload = () => reloads403().length < RELOAD_403_MAX;
+
+  // Messa in vendita fallita con stato 0 (o senza stato): la richiesta non e' arrivata a EA, e' la Web App
+  // ad avere lo stato interno rovinato. Ricaricando la pagina si risolve: stessi limiti del 403.
+  const reloadsList = () => GM_getValue('reloadList', []).filter(t => now() - t < RELOAD_403_WINDOW);
+  async function reloadAfterListGlitch(name) {
+    if (reloadsList().length >= RELOAD_403_MAX) return;
+    GM_setValue('reloadList', [...reloadsList(), now()]);
+    addEvent(`🔄 Vendita ${name || ''} non partita (EA 0): ricarico la Web App`);
+    http('POST', '/api/script/log', { message: `Web App: vendita ${name || ''} non partita (EA 0), ricarico la pagina` }).catch(() => {});
+    await sleep(3000);
+    location.reload();
   }
 
   // Un 401 spesso e' momentaneo (la Web App rinnova la sessione da sola): finche' la pausa e' per
@@ -397,15 +679,18 @@
       } catch (e) { /* si riprova al giro dopo */ }
     }
   }
-  function checkBlocking(res) {
-    if (res && !res.ok && BLOCKING[res.status]) { pause(`${BLOCKING[res.status]} (${res.status})`); return true; }
-    return false;
+  // Errore che mette in pausa: ritorna il messaggio di esito (chiamata, codice, significato), altrimenti ''
+  function checkBlocking(res, call = 'search') {
+    if (!res || res.ok || !BLOCKING[res.status]) return '';
+    pause(`${BLOCKING[res.status]} (${res.status}) su ${CALLS[call] || call}`);
+    return 'bloccato da EA, ' + eaError(call, res);
   }
 
   // ------------------------------------------------------------------ mutex chiamate EA
   let chain = Promise.resolve();
   function withEA(fn) {
-    const run = chain.then(fn, fn);
+    // durante Club → Rosa non si parte: la schermata sta aspettando la sua richiesta
+    const run = chain.then(() => waitUiIdle().then(fn), () => waitUiIdle().then(fn));
     chain = run.catch(() => {});
     return run;
   }
@@ -425,12 +710,13 @@
   }
   const canMonitor = () => cfg && cfg.settings.monitor_enabled && localEnabled && !pausedReason && EA.ready();
 
-  async function search(defId, maxBuy) {
+  async function guardedSearch(fn) {
     if (!(await throttle())) return null;
-    const res = await withEA(() => EA.search(defId, maxBuy));
+    const res = await withEA(fn);
     if (checkBlocking(res)) return null;
     return res.ok ? res : null;
   }
+  const search = (defId, maxBuy) => guardedSearch(() => EA.search(defId, maxBuy));
 
   // ------------------------------------------------------------------ monitoraggio
   // Prezzo minimo BIN: ricerca con maxBuy decrescente finche' i risultati non
@@ -473,32 +759,81 @@
     else if (res.simulated) addEvent(`🧪 ${p.name} a ${cheapest.a.buyNowPrice.toLocaleString('it-IT')}: acquisto simulato`);
   }
 
+  // Ricerche Web App (non giocatori): la prima inserzione al prezzo massimo o meno va al server, che la propone
+  // o la compra in automatico. Al massimo una ricerca ogni buy_search_every_sec per ricerca, dentro il tetto ricerche/ora
+  async function marketScan(ms) {
+    const r = await guardedSearch(() => EA.marketSearch(ms, ms.max_buy));
+    if (!r || !r.items.length) return;
+    const best = r.items.map(it => ({ it, a: EA.auction(it) })).sort((x, y) => x.a.buyNowPrice - y.a.buyNowPrice)[0];
+    const name = EA.name(best.it) || '';
+    const res = await http('POST', '/api/script/market', {
+      search_id: ms.id, def_id: best.it.definitionId, name, trade_id: String(best.a.tradeId),
+      bin: best.a.buyNowPrice, expires_in: best.a.expires, listings: r.items.length,
+    });
+    const what = `${name || ms.name} a ${best.a.buyNowPrice.toLocaleString('it-IT')}`;
+    if (res.created) addEvent(`🔔 ${what}: ${res.auto ? 'acquisto automatico' : 'inviata per approvazione'}`);
+    else if (res.simulated) addEvent(`🧪 ${what}: acquisto simulato`);
+  }
+
+  // timer 3 (trigger scattato): una ricerca ogni buy_search_every_sec, +-25% casuale per non avere un ritmo fisso
+  const buySearchEvery = () => Math.max(15, Number(cfg && cfg.settings.buy_search_every_sec) || 45) * 1000;
+  const nextSnipe = {};           // player_id / id ricerca -> ms della prossima ricerca
+  const snipeDue = key => now() >= (nextSnipe[key] || 0);
+  const snipeDone = key => { nextSnipe[key] = now() + buySearchEvery() * (0.75 + Math.random() * 0.5); };
+
+  async function marketLoop() {
+    let idx = 0;
+    for (;;) {
+      await sleep(1000);
+      const list = (cfg && cfg.market_searches) || [];
+      if (!list.length || !canMonitor() || cfg.settings.trading_enabled === false) continue;
+      const ms = list[idx++ % list.length];
+      if (!snipeDue('m' + ms.id)) continue;
+      snipeDone('m' + ms.id);
+      try {
+        status = `cerco ${ms.name}`; render();
+        await marketScan(ms);
+        status = 'in ascolto';
+      } catch (e) {
+        addEvent('⚠ ' + e.message);
+        await sleep(5000);
+      }
+      render();
+    }
+  }
+
+  const canSnipe = (p, s) => s.snipe_scan_enabled && s.trading_enabled !== false && p.buy_signal !== false &&
+    (p.rule.enabled || p.rule.simulate) && p.rule.max_buy > 0;
+
   async function monitorLoop() {
     let idx = 0;
     for (;;) {
       await sleep(500);
       if (!canMonitor()) {
-        const st = !EA.ready() ? 'Web App non pronta' : pausedReason ? 'in pausa' : !localEnabled ? 'disattivato su questa scheda' : 'monitoraggio spento dal server';
+        const st = !EA.ready() ? 'Web App non pronta' : pausedReason ? 'in pausa' : !localEnabled ? 'disattivato su questa scheda' : 'ricerche spente dal server';
         if (st !== status) { status = st; render(); }
         continue;
       }
       const players = cfg.players;
       if (!players.length) { status = 'watchlist vuota'; continue; }
-      const p = players[idx++ % players.length];
       const s = cfg.settings;
+      // precedenza al trigger scattato: se una ricerca occasioni e' dovuta passa prima dei controlli prezzo
+      const p = players.find(x => canSnipe(x, s) && snipeDue(x.id)) || players[idx++ % players.length];
       try {
-        // il prezzo lo prende il server dai siti (Futbin, fut.gg, EasySBC): qui solo se chiede il ripiego
+        // prezzi: in vendita il server chiede sempre la Web App (webapp_check); in acquisto solo se i siti sono spenti
         const webappCheck = p.webapp_check !== false;
-        if (webappCheck && (!lastCheck[p.id] || now() - lastCheck[p.id] >= s.price_check_every_min * 60e3)) {
+        if (webappCheck && (!lastCheck[p.id] || now() - lastCheck[p.id] >= (p.price_every_min || s.price_check_every_min) * 60e3)) {
           status = `controllo prezzo ${p.name}`; render();
           lastCheck[p.id] = now();
           await priceCheck(p);
         }
         // fase acquisto: regola attiva oppure simulazione (il server non compra, avvisa soltanto).
-        // Si cerca solo quando i siti sono al max acquisto o sotto (buy_signal dal server)
-        if (s.snipe_scan_enabled && p.buy_signal !== false && (p.rule.enabled || p.rule.simulate) && p.rule.max_buy > 0 && now() - (lastSnipe[p.id] || 0) >= 20e3) {
+        // Si cerca solo quando i siti sono al max acquisto o sotto (buy_signal dal server) e a compravendita
+        // attiva: da ferma il server scarterebbe ogni occasione, le ricerche andrebbero sprecate.
+        // Timer 3: una ricerca ogni buy_search_every_sec per giocatore (i prezzi lontani si seguono sui siti)
+        if (canSnipe(p, s) && snipeDue(p.id)) {
           status = `cerco occasioni ${p.name}`; render();
-          lastSnipe[p.id] = now();
+          snipeDone(p.id);
           await snipeScan(p);
         }
         status = 'in ascolto';
@@ -511,14 +846,59 @@
   }
 
   // ------------------------------------------------------------------ esecuzione comandi approvati
-  async function findItemForSell(itemId) {
-    if (boughtItems.has(itemId)) return boughtItems.get(itemId);
+  // non assegnati / lista trasferimenti, poi club: i doppioni spesso finiscono in club e
+  // la sola lettura delle pile li faceva sparire (vendita: "carta non trovata")
+  // Se l'item_id non c'e' (es. id cambiato dopo lo spostamento) si usa un'altra copia della stessa carta,
+  // vendibile, non in vendita e non legata ad altre posizioni (other_items dal server).
+  // Ritorna { item } oppure { error }: una lettura fallita non e' "carta non trovata"
+  async function findItemForSell(itemId, playerId, otherItems) {
+    if (boughtItems.has(itemId)) return { item: boughtItems.get(itemId) };
+    const defId = Number(playerId);
+    const skip = new Set((otherItems || []).map(String));
+    const spare = [];
+    const failed = [];
+    const seen = [];      // per il messaggio d'errore: quante carte lette e perche' le copie sono scartate
+    const scan = (items, where) => {
+      const hit = items.find(x => String(x.id) === itemId);
+      // anche l'item_id della proposta deve essere scambiabile: altrimenti si tenta di listare un premio
+      if (hit && isTradable(hit)) return hit;
+      let same = 0;
+      const why = [];
+      if (hit && !isTradable(hit)) why.push('la carta della proposta non e\' scambiabile');
+      for (const x of items) {
+        if (x.definitionId !== defId) continue;
+        same++;
+        const a = EA.auction(x);
+        // tra i non assegnati una carta appena comprata si porta dietro l'asta vinta ("closed"): non e' venduta
+        const busy = where !== 'unassigned' && a && (a.tradeState === 'active' || a.tradeState === 'closed');
+        if (skip.has(String(x.id))) why.push('di un\'altra posizione');
+        else if (!isTradable(x)) why.push('non scambiabile');
+        else if (busy) why.push(a.tradeState === 'active' ? 'gia\' in vendita' : 'venduta');
+        else spare.push({ it: x, where });
+      }
+      seen.push(`${where} ${items.length}${same ? ` (${same} di questo giocatore${why.length ? ': ' + why.join(', ') : ''})` : ''}`);
+      return null;
+    };
     for (const kind of ['unassigned', 'transfer']) {
       const items = await withEA(() => EA.pile(kind));
-      const it = items.find(x => String(x.id) === itemId);
-      if (it) return it;
+      if (!items) { failed.push(kind === 'transfer' ? 'lista trasferimenti' : 'non assegnati'); continue; }
+      const it = scan(items, kind);
+      if (it) return { item: it };
     }
-    return null;
+    if (defId) {
+      const items = await withEA(() => EA.club(defId));
+      if (!items) failed.push('club');
+      else {
+        const it = scan(items, 'club');
+        if (it) return { item: it };
+      }
+    }
+    if (spare.length) {
+      addEvent(`🔁 carta ${itemId} non trovata: uso la copia ${spare[0].it.id} (${spare[0].where})`);
+      return { item: spare[0].it };
+    }
+    if (failed.length) return { error: `lettura non riuscita (${failed.join(', ')}): si riprova` };
+    return { error: `carta ${itemId} (def ${defId}) non trovata, lette: ${seen.join('; ')}. Venduta o spostata a mano?` };
   }
 
   async function execute(cmd) {
@@ -533,47 +913,68 @@
       let cached = itemCache.get(String(cmd.trade_id));
       if (!cached) {
         // l'oggetto non e' in memoria (es. pagina ricaricata): una ricerca mirata
-        const r = await withEA(() => EA.search(cmd.player_id, cmd.price));
-        if (checkBlocking(r)) return done(false, 'bloccato da EA');
+        const r = await withEA(() => cmd.market ? EA.marketSearch(cmd.market, cmd.price) : EA.search(cmd.player_id, cmd.price));
+        const blocked = checkBlocking(r, 'search');
+        if (blocked) return done(false, blocked);
+        if (!r.ok) return done(false, eaError('search', r));
         cached = itemCache.get(String(cmd.trade_id));
       }
-      if (!cached) return done(false, 'inserzione non piu\' disponibile');
+      if (!cached) return done(false, 'inserzione non piu\' disponibile: venduta ad altri o scaduta prima dell\'acquisto');
       const a = EA.auction(cached.item);
-      if (a.buyNowPrice !== cmd.price) return done(false, `prezzo cambiato (${a.buyNowPrice})`);
+      if (a.buyNowPrice !== cmd.price) return done(false, `prezzo cambiato (${a.buyNowPrice}): l'inserzione non e' piu' quella approvata`);
       const coins = EA.coins();
-      if (coins != null && coins < cmd.price) return done(false, 'crediti insufficienti');
+      if (coins != null && coins < cmd.price) return done(false, `crediti insufficienti (${coins} su ${cmd.price})`);
       const r = await withEA(() => EA.bid(cached.item, cmd.price));
-      if (checkBlocking(r)) return done(false, 'bloccato da EA');
-      if (!r.ok) return done(false, r.status === 461 || r.status === 478 ? 'comprato da qualcun altro' : `errore EA ${r.status}`);
+      const blocked = checkBlocking(r, 'bid');
+      if (blocked) return done(false, blocked);
+      if (!r.ok) return done(false, (r.status === 461 || r.status === 478 ? 'comprato da qualcun altro, ' : '') + eaError('bid', r));
       const itemId = String(cached.item.id);
       boughtItems.set(itemId, cached.item);
       itemCache.delete(String(cmd.trade_id));
       lastPiles = 0;
-      return done(true, `comprato a ${cmd.price}`, { item_id: itemId });
+      // crediti aggiornati da EA dopo il bid: il server li applica subito (non aspetta il prossimo heartbeat)
+      return done(true, `comprato a ${cmd.price}`, { item_id: itemId, coins: EA.coins() });
     }
 
     if (cmd.kind === 'sell') {
-      const it = await findItemForSell(String(cmd.item_id));
-      if (!it) return done(false, 'carta non trovata tra non assegnati / lista trasferimenti');
+      const found = await findItemForSell(String(cmd.item_id), cmd.player_id, cmd.other_items);
+      if (!found.item) return done(false, found.error);
+      const it = found.item;
+      // riesame subito prima di listare: la lettura club puo' aver letto un flag vecchio/assente
+      if (!isTradable(it)) return done(false, 'carta non trasferibile (non scambiabile o in prestito)');
       let bin = roundPrice(cmd.sell_price);
-      // prezzo reale: se nella Web App c'e' gia' chi vende sotto, la nostra inserzione non partirebbe.
+      // minimo accettato (prezzo di vendita della regola); se dalla proposta si e' scelto meno vale quello
+      const floor = cmd.min_sell ? Math.min(roundPrice(cmd.min_sell), bin) : bin;
+      // prezzo reale: si guarda fino a sell_undercut_max_pct sopra il prezzo deciso e ci si mette un gradino
+      // sotto l'inserzione piu' bassa: si vende per primi al prezzo piu' alto possibile, mai sotto il minimo.
       // Stop loss: si esce comunque, un gradino sotto l'inserzione piu' bassa
-      const chk = await withEA(() => EA.search(cmd.player_id, cmd.stop_loss ? bin : stepDown(bin)));
+      const upPct = (cfg && cfg.settings.sell_undercut_max_pct) || 0;
+      const cap = cmd.stop_loss ? bin : roundPrice(bin * (1 + upPct / 100));
+      const chk = await withEA(() => EA.search(cmd.player_id, cap));
       searchLog.push(now());
-      if (checkBlocking(chk)) return done(false, 'bloccato da EA');
+      const blockedChk = checkBlocking(chk, 'search');
+      if (blockedChk) return done(false, blockedChk);
       if (chk.ok && chk.items.length) {
         const low = Math.min(...chk.items.map(x => EA.auction(x).buyNowPrice));
-        if (!cmd.stop_loss) return done(false, `nella Web App c'e' a ${low}, sotto la vendita ${bin}: si riprova al prossimo segnale`);
-        bin = Math.min(bin, stepDown(low));
+        if (cmd.stop_loss) bin = Math.min(bin, stepDown(low));
+        else if (low > bin) { if (chk.raw < 20) bin = stepDown(low); }  // pagina piena: il minimo vero potrebbe mancare
+        else if (low < bin && stepDown(low) >= floor) bin = stepDown(low);
+        else if (low < bin) return done(false, `nella Web App c'e' a ${low}, sotto il minimo ${floor}: si riprova al prossimo segnale`);
       }
       const start = stepDown(bin);
       const dur = (cmd.rule && cmd.rule.list_duration) || 3600;
       const r = await withEA(() => EA.list(it, start, bin, dur));
-      if (checkBlocking(r)) return done(false, 'bloccato da EA');
-      if (!r.ok) return done(false, `errore EA ${r.status}`);
+      const blocked = checkBlocking(r, 'list');
+      if (blocked) return done(false, blocked);
+      if (!r.ok) {
+        await done(false, eaError('list', r));
+        if (!r.status) reloadAfterListGlitch(cmd.name);
+        return;
+      }
       boughtItems.delete(String(cmd.item_id));
       lastPiles = 0;
-      return done(true, `in vendita a ${bin}${cmd.stop_loss ? ' (stop loss)' : ''}`, { item_id: String(cmd.item_id), sell_price: bin });
+      return done(true, `messa in vendita a ${bin}${cmd.stop_loss ? ' (stop loss)' : ''}`,
+        { item_id: String(it.id), sell_price: bin, coins: EA.coins() });
     }
     return done(false, 'comando sconosciuto');
   }
@@ -583,33 +984,240 @@
       try {
         const r = await http('GET', '/api/script/commands?wait=20', null, 30000);
         for (const c of r.commands || []) {
+          cmdBusy = true;
           try { await execute(c); } catch (e) {
             await http('POST', '/api/script/result', { proposal_id: c.id, ok: false, message: e.message }).catch(() => {});
-          }
+          } finally { cmdBusy = false; }
         }
       } catch (e) { await sleep(5000); }
     }
   }
 
+  // ------------------------------------------------------------------ riavvio Web App
+  // Pulsante "Riavvia Web App" (APK/dashboard) o riavvio automatico ogni webapp_restart_every_min (il piu' lungo
+  // dei timer prezzo acquisto/vendita): si aspetta la fine del comando o della lettura club in corso, si ricarica
+  // la pagina e, se la sessione non riparte da sola, il login lo rifa' autoLoginWatch.
+  const PAGE_STARTED = now();
+  let cmdBusy = false;            // comando approvato in esecuzione: non si ricarica a meta'
+  let restarting = false;
+  async function restartWebApp(why) {
+    if (restarting) return;
+    restarting = true;
+    for (let i = 0; i < 60 && (cmdBusy || clubBusy); i++) await sleep(1000);
+    GM_setValue('restartAt', now());
+    GM_setValue('loginTries', []);   // dopo il riavvio il login si tenta subito, senza l'attesa tra tentativi
+    addEvent(`🔄 ${why}: ricarico la Web App`);
+    await http('POST', '/api/script/log', { message: `🔄 ${why}: ricarico la Web App` }).catch(() => {});
+    await sleep(1500);
+    location.reload();
+  }
+  const autoRestartDue = () => {
+    const every = cfg && cfg.webapp_restart_every_min;
+    return every > 0 && now() - PAGE_STARTED >= every * 60e3 && localEnabled && EA.ready() && !pausedReason &&
+      !cmdBusy && !clubBusy;
+  };
+  // dopo un riavvio (anche passando dalla pagina di accesso EA): si riferisce se la sessione e' ripartita
+  async function afterRestart() {
+    for (;;) {
+      const at = GM_getValue('restartAt', 0);
+      if (!at) return;
+      if (EA.ready()) {
+        GM_setValue('restartAt', 0);
+        const msg = `✅ Web App riavviata: sessione attiva dopo ${Math.round((now() - at) / 1000)} s`;
+        addEvent(msg);
+        serverLog(msg);
+        return;
+      }
+      if (now() - at > 300e3) {
+        GM_setValue('restartAt', 0);
+        http('POST', '/api/script/log', { message: 'Web App riavviata ma dopo 5 minuti la sessione non è attiva: ' +
+          (LOGIN.enabled() ? 'il login automatico riprova' : 'accedi a mano (login automatico non impostato)') }).catch(() => {});
+        return;
+      }
+      await sleep(5000);
+    }
+  }
+
   // ------------------------------------------------------------------ heartbeat + piles
   async function refreshPiles() {
-    if (!EA.ready() || pausedReason || now() - lastPiles < 180e3) return;
+    // con inserzioni aperte si controlla piu' spesso: vendita conclusa → crediti EA e ledger al piu' presto
+    const openN = ((cfg && cfg.open_items) || []).length;
+    const pilesEvery = openN ? 60e3 : 180e3;
+    if (!EA.ready() || pausedReason || now() - lastPiles < pilesEvery) return;
     lastPiles = now();
     const watched = new Set((cfg && cfg.players || []).map(p => p.id));
-    const h = {}; const s = [];
+    const open = new Set((cfg && cfg.open_items) || []);   // messe in vendita da qui, non ancora vendute
+    const h = {}; const s = []; const seen = new Set(); const l = []; const x = [];
     for (const kind of ['transfer', 'unassigned']) {
       const items = await withEA(() => EA.pile(kind));
+      if (!items) return;   // lettura fallita: niente conclusioni su carte "sparite"
       for (const it of items) {
-        if (!watched.has(it.definitionId)) continue;
+        seen.add(String(it.id));
+        if (!watched.has(it.definitionId) && !open.has(String(it.id))) continue;
         const a = EA.auction(it);
         if (kind === 'transfer' && a && a.tradeState === 'closed') {
           s.push({ item_id: String(it.id), player_id: it.definitionId, price: a.currentBid || a.buyNowPrice });
           continue;
         }
-        h[it.definitionId] = (h[it.definitionId] || 0) + 1;
+        // inserzione attiva (anche messa a mano): il server la mostra "in vendita" con prezzo e scadenza
+        if (kind === 'transfer' && a && a.tradeState === 'active' && a.buyNowPrice > 0)
+          l.push({ item_id: String(it.id), player_id: it.definitionId, price: a.buyNowPrice, expires: a.expires || 0 });
+        else if (kind === 'transfer' && a && a.tradeState === 'expired' && open.has(String(it.id)))
+          x.push(String(it.id));
+        if (watched.has(it.definitionId)) h[it.definitionId] = (h[it.definitionId] || 0) + 1;
       }
     }
-    holdings = h; sold = s;
+    // carta in vendita sparita dalla lista senza passare dai venduti (es. "Elimina venduti" prima del controllo):
+    // dopo due letture di fila senza di lei si controlla il club; se non c'e' nemmeno li', e' venduta
+    const g = []; const c = [];
+    const defs = (cfg && cfg.open_players) || {};
+    for (const id of open) {
+      if (seen.has(id)) { missing.delete(id); continue; }
+      if (inClub.has(id)) continue;
+      missing.set(id, (missing.get(id) || 0) + 1);
+      if (missing.get(id) < 2 || !defs[id]) continue;
+      const items = await withEA(() => EA.club(Number(defs[id])));
+      if (!items) continue;   // ricerca non riuscita: si riprova al prossimo giro
+      if (items.some(x => String(x.id) === id)) { inClub.add(id); c.push(id); } else g.push(id);
+    }
+    holdings = h; sold = s; gone = g; club = c; listed = l; expired = x;
+  }
+
+  // Solo vendita / ripiego copia: la carta e' nella rosa ed e' trasferibile?
+  // Su FC26/27 il flag arriva in forme diverse: untradeable, isUntradeable (bool O metodo),
+  // tradable/isTradable, untradeableCount. Controllare solo !it.untradeable o solo i metodi
+  // segnava come vendibili carte premio come Damiani (icona frecce barrate).
+  // items null = lettura non riuscita: il server richiede la verifica al giro dopo
+  const truthyFlag = v => v === true || v === 1 || v === '1' || v === 'true';
+  const falsyFlag = v => v === false || v === 0 || v === '0' || v === 'false';
+  const isTradable = it => {
+    if (!it) return false;
+    if (truthyFlag(it.untradeable) || truthyFlag(it._untradeable) || truthyFlag(it.isUntradeable)
+        || truthyFlag(it.isUnTradeable) || Number(it.untradeableCount || 0) > 0) return false;
+    if (falsyFlag(it.tradable) || falsyFlag(it.isTradable) || falsyFlag(it.isTradeable)) return false;
+    if (it.loans > 0) return false;
+    try { if (typeof it.isLimitedUse === 'function' && it.isLimitedUse()) return false; } catch (e) { /* ignore */ }
+    try { if (typeof it.isLoanItem === 'function' && it.isLoanItem()) return false; } catch (e) { /* ignore */ }
+    for (const name of ['isUntradeable', 'isUnTradeable']) {
+      try { if (typeof it[name] === 'function' && it[name]()) return false; } catch (e) { /* ignore */ }
+    }
+    for (const name of ['isTradeable', 'isTradable']) {
+      try { if (typeof it[name] === 'function') return !!it[name](); } catch (e) { /* ignore */ }
+    }
+    // carte di mercato: di solito i flag assenti/false; i premi li abbiamo gia' esclusi sopra
+    return !truthyFlag(it.untradeable) && !truthyFlag(it.isUntradeable) && !falsyFlag(it.tradable);
+  };
+  // una tantum: proprietà/metodi "trade/loan" della carta, per capire cosa espone EA se il filtro fallisce
+  const tradeDiag = it => {
+    const out = [];
+    const seen = new Set();
+    for (let o = it; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
+      let names = [];
+      try { names = Object.getOwnPropertyNames(o); } catch (e) { continue; }
+      for (const k of names) {
+        if (seen.has(k) || !/trade|loan|limit/i.test(k)) continue;
+        seen.add(k);
+        try {
+          const v = it[k];
+          out.push(typeof v === 'function' ? `${k}():${JSON.stringify(v.call(it))}` : `${k}=${JSON.stringify(v)}`);
+        } catch (e) { out.push(`${k}=err`); }
+        if (out.length >= 20) return out.join(' ');
+      }
+    }
+    return out.join(' ') || '(nessun flag trade)';
+  };
+  async function checkSquad(ids) {
+    const piles = [];
+    for (const kind of ['unassigned', 'transfer']) {
+      const items = await withEA(() => EA.pile(kind));
+      if (!items) return ids.map(id => ({ player_id: id, items: null }));
+      for (const it of items) piles.push({ it, where: kind === 'transfer' ? 'lista trasferimenti' : 'non assegnati' });
+    }
+    const out = [];
+    for (const id of ids) {
+      const found = await withEA(() => EA.club(Number(id)));
+      if (!found) { out.push({ player_id: id, items: null }); continue; }
+      const all = found.map(it => ({ it, where: 'club' })).concat(piles)
+        .filter(x => x.it.definitionId === Number(id));
+      const items = [];
+      for (const { it, where } of all) {
+        const a = EA.auction(it);
+        if (a && a.tradeState === 'closed') continue;   // venduta, da togliere dalla lista
+        items.push({ item_id: String(it.id), where, tradable: isTradable(it), listed: !!(a && a.tradeState === 'active') });
+      }
+      const ok = items.filter(x => x.tradable && !x.listed).length;
+      addEvent(`🔎 Rosa ${id}: ${items.length ? `${items.length} carta/e, ${ok} vendibile/i` : 'non trovata'}`);
+      out.push({ player_id: id, items });
+    }
+    return out;
+  }
+
+  // Scheda Club della dashboard: carte del club con trasferibilita' e posto nella rosa attiva.
+  // Solo su richiesta (pulsante in dashboard): poche letture del club, nessuna ricerca sul mercato
+  async function readClub() {
+    clubBusy = true;
+    status = 'leggo il club'; render();
+    try {
+      // su Club o Rosa, o mentre si cambia schermata, la ricerca club blocca il passaggio
+      for (let i = 0; i < 30 && clubSearchBlocked(); i++) {
+        status = 'aspetto: esci da Club o Rosa'; render();
+        await sleep(500);
+      }
+      if (clubSearchBlocked()) { status = 'in ascolto'; return; }
+      const items = await withEA(() => EA.clubAll());
+      if (items === 'hold') { status = 'in ascolto'; return; }
+      if (!items) return await http('POST', '/api/script/club', { error: 'lettura del club non riuscita' });
+      const sq = await withEA(() => EA.squadIds());
+      const squad = sq.ids;
+      // anche non assegnati e lista trasferimenti (incluse carte già in vendita): la ricerca nel club non le vede
+      const all = items.map(it => ({ it, where: 'club', listed: false, list_price: null }));
+      const isPlayer = it => typeof it.isPlayer === 'function' ? it.isPlayer() : (it.type || 'player') === 'player';
+      for (const kind of ['unassigned', 'transfer']) {
+        const pile = await withEA(() => EA.pile(kind));
+        if (!pile) { addEvent(`⚠ Club: ${kind === 'transfer' ? 'lista trasferimenti' : 'non assegnati'} non letti`); continue; }
+        for (const it of pile) {
+          const a = EA.auction(it);
+          if (kind === 'transfer' && a && a.tradeState === 'closed') continue;  // venduta, da togliere
+          if (!isPlayer(it)) continue;
+          const listed = !!(kind === 'transfer' && a && a.tradeState === 'active');
+          all.push({
+            it, where: kind === 'transfer' ? 'lista trasferimenti' : 'non assegnati',
+            listed, list_price: listed && a && a.buyNowPrice > 0 ? a.buyNowPrice : null,
+          });
+        }
+      }
+      const cards = [];
+      for (const { it, where, listed, list_price } of all) {
+        if (!(it.definitionId > 0)) continue;
+        const tradable = isTradable(it);
+        const name = EA.name(it);
+        // se Damiani (o simili) resta "vendibile", logghiamo i flag EA per correggere isTradable
+        if (tradable && /damiani/i.test(name || '')) {
+          const diag = tradeDiag(it);
+          addEvent(`🔬 ${name}: ancora vendibile? ${diag}`);
+          serverLog(`Club trade-diag ${name} (${it.definitionId}): ${diag}`);
+        }
+        cards.push({
+          item_id: String(it.id), def_id: it.definitionId, name, rating: it.rating || null,
+          tradable, loan: it.loans > 0, where, listed: !!listed,
+          list_price: list_price || null,
+          bought: it.lastSalePrice > 0 ? it.lastSalePrice : null,  // prezzo pagato al mercato (0: pacchetto, SBC…)
+          in_squad: where !== 'club' ? false : squad ? squad.has(String(it.id)) : null,
+        });
+      }
+      const piles = cards.filter(c => c.where !== 'club').length;
+      const listedN = cards.filter(c => c.listed).length;
+      addEvent(`📦 Club letto: ${cards.length} giocatori${squad ? `, ${squad.size} in rosa` : ' (rosa non letta)'}`
+        + (listedN ? `, ${listedN} già in vendita` : '')
+        + (piles ? `, ${piles} tra non assegnati e lista trasferimenti` : '')
+        + `, ${cards.filter(c => !c.tradable || c.loan).length} non scambiabili`);
+      return await http('POST', '/api/script/club', { cards, squad_ok: !!squad, squad_error: sq.diag || '' });
+    } catch (e) {
+      return await http('POST', '/api/script/club', { error: e.message }).catch(() => {});
+    } finally {
+      clubBusy = false;
+      status = 'in ascolto';
+    }
   }
 
   async function heartbeatLoop() {
@@ -618,13 +1226,25 @@
       try {
         if (cfg && cfg.settings.monitor_enabled && localEnabled) await refreshPiles();
         cfg = await http('POST', '/api/script/heartbeat', {
-          coins: EA.ready() ? EA.coins() : null,
+          coins: EA.ready() ? EA.coins() : null, ea_ready: EA.ready(),
           searches_hour: searchLog.filter(t => now() - t < 3600e3).length,
-          status, paused_reason: pausedReason, holdings, sold,
+          status, paused_reason: pausedReason, holdings, sold, gone, in_club: club, club_report: clubReport,
+          listed, expired, page_started: PAGE_STARTED,
           script_version: typeof GM_info !== 'undefined' ? GM_info.script.version : '',
         });
-        sold = [];
+        for (const id of gone) missing.delete(id);
+        sold = []; gone = []; club = []; clubReport = []; listed = null; expired = [];
         if (cfg.need_playerdb && !dbSent && EA.ready()) dbSent = await uploadPlayerDb();
+        // verifica rosa per la solo vendita: il risultato parte col prossimo heartbeat
+        if ((cfg.club_check || []).length && cfg.settings.monitor_enabled && localEnabled && EA.ready() && !pausedReason
+            && !clubSearchBlocked()) {
+          clubReport = await checkSquad(cfg.club_check);
+        }
+        // lettura del club chiesta dall'app: solo letture, si fa anche con lo script non attivo qui
+        if (cfg.club_scan && !clubBusy && EA.ready() && !pausedReason) readClub();
+        if (cfg.webapp_restart) restartWebApp('Riavvio chiesto da APK/dashboard');
+        else if (autoRestartDue()) restartWebApp(`Riavvio automatico (ogni ${cfg.webapp_restart_every_min} min)`);
+
         serverOk = true;
       } catch (e) { serverOk = false; }
       render();
@@ -735,7 +1355,7 @@
       ${cfg && cfg.script && cfg.script.outdated ? `<div style="color:#fbbf24;margin-bottom:6px">⬆ Script ${cfg.script.bundled} disponibile:
         <a href="${SERVER()}${cfg.script.url}" target="_blank" style="color:#00E5FF">aggiorna</a></div>` : ''}
       <div>Ricerche ultima ora: ${sph}${cfg ? ' / ' + cfg.settings.max_searches_per_hour : ''} · Watchlist: ${cfg ? cfg.players.length : '–'}</div>
-      <div>Monitor server: ${srvOn ? '<span style="color:#34d399">ON</span>' : '<span style="color:#f87171">OFF</span>'} ·
+      <div>Ricerche (server): ${srvOn ? '<span style="color:#34d399">ON</span>' : '<span style="color:#f87171">OFF</span>'} ·
         questa scheda: ${localEnabled ? '<span style="color:#34d399">ON</span>' : '<span style="color:#f87171">OFF</span>'}</div>
       <div style="margin:8px 0">
         <button data-a="toggle" style="${localEnabled ? btn : pri}">${localEnabled ? 'Disattiva' : 'Attiva'} qui</button>
@@ -759,7 +1379,9 @@
   heartbeatLoop();
   commandLoop();
   monitorLoop();
+  marketLoop();
   autoLoginWatch();
   sessionRecoverLoop();
+  afterRestart();
   setInterval(() => { for (const [k, v] of itemCache) if (v.until < now()) itemCache.delete(k); }, 30000);
 })();

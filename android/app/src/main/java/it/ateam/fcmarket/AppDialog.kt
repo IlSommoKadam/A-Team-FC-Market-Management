@@ -22,7 +22,7 @@ import kotlin.math.min
  * tastiera utilizzabile sui campi di testo.
  */
 object AppDialog {
-    private val NAME_GOLD = Color.parseColor("#E8C76B")
+    val NAME_GOLD =Color.parseColor("#E8C76B")
 
     /** ScrollView che non supera lo spazio sotto l'header (titolo dialog + bottoni esclusi). */
     class CapScroll(ctx: Context) : ScrollView(ctx) {

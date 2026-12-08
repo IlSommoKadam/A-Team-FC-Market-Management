@@ -267,6 +267,11 @@ def notify_alert(msg):
     _enqueue(lambda: _send("🔔 " + _esc(msg), tab="stato"))
 
 
+def notify_release(text, url):
+    """Nuova versione da scaricare (es. APK): passa anche se gli altri avvisi di aggiornamento no."""
+    _enqueue(lambda: _send("⬇️ " + _esc(text), [{"text": "⬇️ Scarica", "url": url}], tab="stato"))
+
+
 def flush(timeout=20):
     """Attende l'invio dei messaggi ancora in coda (es. prima del riavvio per aggiornamento)."""
     with _lock:

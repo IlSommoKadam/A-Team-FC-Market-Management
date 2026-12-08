@@ -2,7 +2,7 @@
 """Aggiornamenti del server via cartella Mega pubblica (come Vespera Control).
 
 Nella cartella pubblica cerca ``fc27market-server-version.json``; il pacchetto
-indicato lÃ¬ si scarica dalla stessa cartella e si installa da solo:
+indicato lì si scarica dalla stessa cartella e si installa da solo:
 ``ATeamFCMarketServer.exe`` se il server gira come .exe, ``ATeamFCMarketServer.zip``
 (sorgenti) se gira con Python. Poi il server si riavvia con gli stessi argomenti.
 Prima prova la copia locale di Share\\pub\\Pubblici (sincronizzata con Mega),
@@ -28,7 +28,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-# Import in cima cosÃ¬ PyInstaller include la libreria AES nel .exe.
+# Import in cima così PyInstaller include la libreria AES nel .exe.
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher as _Cipher, algorithms as _algorithms, modes as _modes
 except ImportError:
@@ -39,13 +39,13 @@ try:
 except ImportError:
     _AES = None
 
-MEGA_FOLDER = "https://mega.nz/folder/<ID_CARTELLA>#<CHIAVE>"
+MEGA_FOLDER = "https://mega.nz/folder/6xgAFYqY#fvY3ii_8ytQtujuGIMATmQ"
 SHARE_DIR = Path(r"C:\WORK\ESA\Share\pub\Pubblici")
 VERSION_FILE = "fc27market-server-version.json"  # nome storico: le installazioni esistenti cercano questo
 PACKAGE_NAME = "ATeamFCMarketServer.zip"
 EXE_NAME = "ATeamFCMarketServer.exe"
-LOCAL_VERSION = "1.9.0"
-LOCAL_CODE = 81
+LOCAL_VERSION = "1.10.46"
+LOCAL_CODE = 227
 CHECK_INTERVAL_SEC = 6 * 3600
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
@@ -158,7 +158,7 @@ def download_folder_file(url: str, file_name: str) -> bytes:
                 data = r.read()
             plain = _aes(aes_key, "ctr", _bytes([k[4], k[5], 0, 0]))(data)
             return plain[: int(info.get("s", len(plain)))]
-    raise RuntimeError(f"Nel link pubblico non c'Ã¨ {file_name}")
+    raise RuntimeError(f"Nel link pubblico non c'è {file_name}")
 
 
 # --------------------------------------------------------------------------- controllo
@@ -209,7 +209,7 @@ def install_and_restart(remote: dict, argv: list[str], before_exit=None) -> None
         if before_exit:
             before_exit()
         if os.name != "nt":
-            os.execv(sys.executable, cmd)  # il socket non Ã¨ ereditato: la porta si libera
+            os.execv(sys.executable, cmd)  # il socket non è ereditato: la porta si libera
         _restart_windows(cmd)
     else:
         target = Path(sys.executable).resolve()
@@ -240,7 +240,7 @@ def _restart_windows(cmd: list[str], replace: tuple[Path, Path] | None = None) -
     if replace:
         new, target = replace
         lines += [
-            ":retry",  # l'.exe resta bloccato finchÃ© il processo non esce
+            ":retry",  # l'.exe resta bloccato finché il processo non esce
             f'move /y "{new}" "{target}" >nul 2>&1 && goto run',
             "set /a N+=1",
             "if %N% geq 60 goto run",
@@ -284,7 +284,7 @@ class UpdateState:
             }
 
     def check(self, on_done=None) -> bool:
-        """Controlla in background. False se un controllo Ã¨ giÃ  in corso."""
+        """Controlla in background. False se un controllo è già in corso."""
         with self.lock:
             if self.checking:
                 return False
@@ -298,10 +298,10 @@ class UpdateState:
                 if not remote or not str(remote.get("version") or "").strip():
                     raise RuntimeError("File versione non valido")
                 available = is_newer(remote)
-                msg = (f"{stamp} Â· Disponibile {remote.get('version')}" if available
-                       else f"{stamp} Â· Sei aggiornato ({LOCAL_VERSION} Â· rev {LOCAL_CODE})")
+                msg = (f"{stamp} · Disponibile {remote.get('version')}" if available
+                       else f"{stamp} · Sei aggiornato ({LOCAL_VERSION} · rev {LOCAL_CODE})")
             except Exception as exc:
-                msg = f"{stamp} Â· Controllo non riuscito: {_facing(str(exc))}"
+                msg = f"{stamp} · Controllo non riuscito: {_facing(str(exc))}"
             with self.lock:
                 self.checking = False
                 self.remote, self.available = remote, available
@@ -314,13 +314,13 @@ class UpdateState:
         return True
 
     def install(self, argv: list[str], before_exit=None, on_error=None) -> bool:
-        """Scarica e installa la versione disponibile in background, poi riavvia. False se non c'Ã¨ nulla da fare."""
+        """Scarica e installa la versione disponibile in background, poi riavvia. False se non c'è nulla da fare."""
         with self.lock:
             if self.installing or not self.available or not self.remote:
                 return False
             self.installing = True
             remote = self.remote
-            self.message = f"{time.strftime('%d/%m/%Y %H:%M')} Â· Installazione {remote.get('version')}â€¦"
+            self.message = f"{time.strftime('%d/%m/%Y %H:%M')} · Installazione {remote.get('version')}…"
 
         def work():
             try:
@@ -328,7 +328,7 @@ class UpdateState:
             except Exception as exc:
                 with self.lock:
                     self.installing = False
-                    self.message = (f"{time.strftime('%d/%m/%Y %H:%M')} Â· Aggiornamento non riuscito: "
+                    self.message = (f"{time.strftime('%d/%m/%Y %H:%M')} · Aggiornamento non riuscito: "
                                     f"{_facing(str(exc))}")
                 if on_error:
                     on_error(self.snapshot())

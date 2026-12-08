@@ -103,7 +103,7 @@ class CycleRuleTests(unittest.TestCase):
 
     def test_buy_window_sets_targets_and_sim_sells_in_window(self):
         self._window("buy")
-        self.store.save_rule({**self.store.rule(1), "enabled": 0, "simulate": 1, "cycle": 1})
+        self.store.save_rule({**self.store.rule(1), "enabled": 1, "simulate": 1, "cycle": 1})
         self._price(50000)
         out = srv.monitor_targets(1)
         r = self.store.rule(1)
@@ -113,21 +113,33 @@ class CycleRuleTests(unittest.TestCase):
         self.assertLessEqual(r["max_buy"], 50000)
         self.assertEqual(r["min_profit"], 1500)
         self.assertTrue(self.store.q("SELECT 1 FROM opp_log WHERE kind='cycle'", one=True))
+        self.store.site[1] = {"price": 50000, "prices": {"futgg": 50000}, "ts": time.time()}
         res = srv.handle_opportunity({"player_id": 1, "bin": r["max_buy"], "trade_id": "t1"})
-        self.assertTrue(res.get("simulated"))
+        self.assertTrue(res.get("simulated"), res)
         # prezzo al target ma fuori dalla finestra di vendita: resta in vendita
         self._window("wait")
         srv.check_sim_sales(1, r["sell_price"])
         self.assertEqual(self.store.sim_open(1), 1)
         self._window("sell")
-        srv.check_sim_sales(1, r["sell_price"])
+        srv.check_sim_sales(1, r["sell_price"])  # al target: segue il rialzo
+        self.assertEqual(self.store.sim_open(1), 1)
+        srv.check_sim_sales(1, r["sell_price"] - 3000)  # sotto il minimo: aspetto rimbalzo (niente listino al floor)
+        self.assertEqual(self.store.sim_open(1), 1)
+        peak = r["sell_price"] + 4000
+        srv.check_sim_sales(1, peak)  # nuovo massimo
+        self.assertEqual(self.store.sim_open(1), 1)
+        stop = max(r["sell_price"], int(peak * 0.97))
+        pull = srv.round_price(stop - srv.price_step(stop))  # sotto lo stop, ancora al/sopra il minimo
+        self.assertGreaterEqual(pull, r["sell_price"])
+        srv.check_sim_sales(1, pull)
         self.assertEqual(self.store.sim_open(1), 0)
+        self.assertEqual(self.store.sim_trades()[0]["sell_price"], pull)
         self.assertTrue(self.store.q("SELECT 1 FROM opp_log WHERE kind='sold'", one=True))
 
     def test_last_hour_takes_profit(self):
         self._window("sell")
         self.store.set_settings({"cycle_sell_hours": 1})  # siamo nell'ultima ora della finestra
-        self.store.save_rule({**self.store.rule(1), "enabled": 0, "simulate": 1, "cycle": 1, "sell_price": 60000})
+        self.store.save_rule({**self.store.rule(1), "enabled": 1, "simulate": 1, "cycle": 1, "sell_price": 60000})
         self.store.x("INSERT INTO sim_trades(player_id, trade_id, status, buy_ts, buy_price, sell_price) "
                      "VALUES(1,'x','listed',?,50000,60000)", (time.time(),))
         srv.check_sim_sales(1, 53000)  # sotto il target ma in utile anche con la tassa

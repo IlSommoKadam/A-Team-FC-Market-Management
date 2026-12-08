@@ -31,6 +31,7 @@ HEADERS = {
 
 
 def _request(url, data=None, timeout=30):
+    """GET/POST JSON. ``timeout`` vale per urlopen."""
     headers = dict(HEADERS)
     body = None
     if data is not None:
@@ -118,6 +119,82 @@ def fetch_detail(ea_id, platform="ps5", game=GAME) -> dict:
     if not isinstance(data, dict):
         raise RuntimeError("dettaglio prezzi vuoto")
     return data
+
+
+def _list_get(path: str, params: dict | None = None, timeout=30) -> dict:
+    """GET JSON su endpoint lista fut.gg (non firmato; usato da trending/momentum)."""
+    url = BASE + path
+    if params:
+        from urllib.parse import urlencode
+        url += "?" + urlencode(params, doseq=True)
+    status, payload = _request(url, timeout=timeout)
+    if status != 200 or not isinstance(payload, dict):
+        raise RuntimeError(f"fut.gg lista HTTP {status}")
+    return payload
+
+
+def trending_players(page=1, game=GAME) -> tuple[list[dict], bool]:
+    """Carte ordinate per pageviews (pagina Trending del sito). Ritorna (righe, has_more).
+
+    Non e' volume di scambi: e' traffico sul sito. Ogni riga ha ea_id, name, list_price (se noto).
+    """
+    data = _list_get(f"/api/fut/players/v2/{game}/", {"sorts": "-pageviews", "page": int(page)})
+    rows = []
+    for p in data.get("data") or []:
+        ea = p.get("eaId")
+        if not ea:
+            continue
+        price = p.get("price") or p.get("currentDbPrice") or 0
+        name = (p.get("commonName") or p.get("cardName") or "").strip()
+        rows.append({
+            "futbin_id": -int(ea), "ea_id": int(ea), "slug": str(p.get("slug") or ""),
+            "name": name, "card_name": str(p.get("cardName") or "").strip(),
+            "revision": "Special" if p.get("isSpecial") else "Normal",
+            "list_price": int(price) if price else 0, "rating": p.get("overall"),
+            "position": p.get("position") or "", "source": "futgg_trending",
+        })
+    more = bool(data.get("next")) or (int(data.get("currentPage") or page) * 30 < int(data.get("total") or 0))
+    return rows, more
+
+
+def search_by_name(name, game=GAME) -> list[dict]:
+    """Carte fut.gg con quel nome: ea_id (definitionId), asset_id (giocatore), overall e rarita'.
+
+    Serve a trovare l'ID carta quando la pagina Futbin da' solo l'ID del giocatore (carte base).
+    """
+    data = _list_get(f"/api/fut/players/v2/{game}/", {"name": name})
+    rows = []
+    for p in data.get("data") or []:
+        if not p.get("eaId"):
+            continue
+        asset = str(p.get("url") or "").split("/players/")[-1].split("-")[0]
+        rows.append({"ea_id": int(p["eaId"]), "asset_id": int(asset) if asset.isdigit() else None,
+                     "rating": p.get("overall"), "rarity": str(p.get("rarityName") or "")})
+    return rows
+
+
+def momentum_players(hours=24, page=1) -> tuple[list[dict], bool]:
+    """Carte con momentum di prezzo (6/12/24h). Ritorna (righe, has_more). Proxy di mercato in movimento."""
+    h = str(hours if hours in (6, 12, 24) else 24)
+    data = _list_get(f"/api/fut/players/v2/momentum/{h}/", {"page": int(page)})
+    rows = []
+    for p in data.get("data") or []:
+        ea = p.get("eaId")
+        if not ea:
+            continue
+        price = p.get("currentDbPrice") or p.get("price") or 0
+        name = (p.get("commonName") or p.get("cardName") or "").strip()
+        rows.append({
+            "futbin_id": -int(ea), "ea_id": int(ea), "slug": str(p.get("slug") or ""),
+            "name": name, "card_name": str(p.get("cardName") or "").strip(),
+            "revision": "Special" if p.get("isSpecial") else "Normal",
+            "list_price": int(price) if price else 0, "rating": p.get("overall"),
+            "position": p.get("position") or "",
+            "momentum_pct": p.get("momentumPercentage"),
+            "source": "futgg_momentum",
+        })
+    more = bool(data.get("next")) or (int(data.get("currentPage") or page) * 30 < int(data.get("total") or 0))
+    return rows, more
 
 
 def price_history(ea_id, days=7, platform="ps5", game=GAME):

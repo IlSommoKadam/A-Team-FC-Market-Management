@@ -11,12 +11,14 @@ Uso:  py publish_share.py [--share CARTELLA] [--skip-exe]
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 
+import notify_release
 import updates
 
 HERE = Path(__file__).resolve().parent
@@ -40,7 +42,13 @@ def build_exe() -> Path:
                     "--hidden-import", "pystray._win32",
                     "--distpath", str(ROOT / "dist"), "--workpath", "build", "--specpath", "build",
                     "fcmarket_server.py"], cwd=HERE, check=True)
-    return ROOT / "dist" / updates.EXE_NAME
+    exe = ROOT / "dist" / updates.EXE_NAME
+    # un .exe rotto (archivio corrotto) non deve arrivare su Mega: i server aggiornati non ripartirebbero
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS"))}
+    r = subprocess.run([str(exe), "--help"], capture_output=True, text=True, timeout=120, env=env)
+    if r.returncode != 0:
+        sys.exit(f"L'exe appena creato non parte (codice {r.returncode}):\n{r.stderr or r.stdout}")
+    return exe
 
 
 def build_zip(dest: Path) -> None:
@@ -100,6 +108,7 @@ def main():
     print(f"Pubblicato server {updates.LOCAL_VERSION} (rev {updates.LOCAL_CODE}) in {share}")
     for name, digest in manifest["sha256"].items():
         print(f"  {name}  {digest}")
+    notify_release.notify("server", updates.LOCAL_VERSION)
 
 
 if __name__ == "__main__":
